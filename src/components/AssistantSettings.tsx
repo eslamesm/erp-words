@@ -12,13 +12,21 @@ import {
   type AiConfig,
   type AiErrorCode,
 } from "@/lib/ai";
-import { AI_PRESETS, presetForBaseUrl, type AiPreset } from "@/lib/aiPresets";
+import {
+  AI_PRESETS,
+  isKnownModel,
+  modelsForBaseUrl,
+  presetForBaseUrl,
+  type AiPreset,
+} from "@/lib/aiPresets";
 
+const CUSTOM = "__custom__";
 
 export function AssistantSettings() {
   const { t, lang } = useT();
   const [cfg, setCfg] = useState<AiConfig>(DEFAULT_AI);
   const [saved, setSaved] = useState(false);
+  const [customModel, setCustomModel] = useState(false);
   const [test, setTest] = useState<
     null | "testing" | "ok" | { code: AiErrorCode; detail?: string }
   >(null);
@@ -27,6 +35,11 @@ export function AssistantSettings() {
     const id = setTimeout(() => setCfg(readAiConfig()), 0);
     return () => clearTimeout(id);
   }, []);
+
+  // لما المزوّد يتغيّر، بنرجّع اختيار الموديل للقايمة الجاهزة.
+  useEffect(() => {
+    setCustomModel(false);
+  }, [cfg.baseUrl]);
 
   function save(next: AiConfig) {
     const saved = writeAiConfig(next);
@@ -61,6 +74,19 @@ export function AssistantSettings() {
 
   const keysUrl =
     presetForBaseUrl(cfg.baseUrl)?.keysUrl ?? AI_PRESETS[0].keysUrl;
+
+  // قايمة موديلات المزوّد المختار: فاضية = اكتب الاسم يدويًا (Ollama أو عنوان مخصص).
+  const modelOptions = modelsForBaseUrl(cfg.baseUrl);
+  const hasList = modelOptions.length > 0;
+  const known = isKnownModel(cfg.baseUrl, cfg.model);
+  const showInput = !hasList || customModel || !known;
+  const selectValue = showInput ? CUSTOM : cfg.model;
+  const picked = modelOptions.find((m) => m.id === cfg.model);
+  const modelHint = !hasList
+    ? t("set.aiModelOllamaHint")
+    : picked && !picked.free
+      ? t("set.aiModelPaidHint")
+      : t("set.aiModelHint");
 
   return (
     <section className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900">
@@ -108,17 +134,47 @@ export function AssistantSettings() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium" htmlFor="ai-model">
+          <label
+            className="block text-sm font-medium"
+            htmlFor={showInput ? "ai-model" : "ai-model-select"}
+          >
             {t("set.aiModel")}
           </label>
-          <input
-            id="ai-model"
-            dir="ltr"
-            value={cfg.model}
-            placeholder="openai/gpt-oss-120b"
-            onChange={(e) => setCfg({ ...cfg, model: e.target.value })}
-            className={field}
-          />
+          {hasList && (
+            <select
+              id="ai-model-select"
+              dir="ltr"
+              value={selectValue}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === CUSTOM) {
+                  setCustomModel(true);
+                  return;
+                }
+                setCustomModel(false);
+                setCfg({ ...cfg, model: v });
+              }}
+              className={field}
+            >
+              {modelOptions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {`${m.id} — ${m.free ? t("set.aiModelFree") : t("set.aiModelPaid")}`}
+                </option>
+              ))}
+              <option value={CUSTOM}>{t("set.aiModelCustom")}</option>
+            </select>
+          )}
+          {showInput && (
+            <input
+              id="ai-model"
+              dir="ltr"
+              value={cfg.model}
+              placeholder={hasList ? "model-id" : "llama3.1"}
+              onChange={(e) => setCfg({ ...cfg, model: e.target.value })}
+              className={hasList ? `${field} mt-2` : field}
+            />
+          )}
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{modelHint}</p>
         </div>
         <div>
           <label className="block text-sm font-medium" htmlFor="ai-key">
