@@ -29,6 +29,11 @@ const RETIRED_MODELS: { host: RegExp; retired: Set<string>; fallback: string }[]
     fallback: "google/gemma-4-31b-it:free",
   },
   {
+    host: /api\.openai\.com/i,
+    retired: new Set(["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-4", "gpt-3.5-turbo", "gpt-4.1-mini", "gpt-4.1"]),
+    fallback: "gpt-6-luna",
+  },
+  {
     host: /groq\.com/i,
     retired: RETIRED_GROQ_MODELS,
     fallback: "openai/gpt-oss-120b",
