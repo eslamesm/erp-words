@@ -39,6 +39,16 @@ export default function PathPage() {
   const [phase, setPhase] = useState<"lesson" | "quiz">("lesson");
   const [cardIndex, setCardIndex] = useState(0);
 
+  // الوحدة اللي فيها الدرس الحالي، عشان نعرض «الدرس ٢ من ٣ في وحدة كذا».
+  const currentUnit = useMemo(() => {
+    if (!stage) return null;
+    for (const lvl of path) {
+      const u = lvl.units.find((unit) => unit.stages.some((st) => st.id === stage.id));
+      if (u) return u;
+    }
+    return null;
+  }, [path, stage]);
+
   // عنوان الدرس: أول كلمة إنجليزي في المرحلة، عشان المستخدم يعرف الدرس بيعلم إيه.
   const lessonTitle = (s: PathStage): string => {
     const first = WORDS.find((w) => w.id === s.wordIds[0]);
@@ -99,6 +109,11 @@ export default function PathPage() {
           → رجوع للمسار
         </button>
         <div>
+          {currentUnit && (
+            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              {currentUnit.icon} {currentUnit.labelAr} · الدرس {stage.indexInUnit} من {currentUnit.stages.length}
+            </p>
+          )}
           <h1 className="text-2xl font-bold">درس {stage.label}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {stageWords.length} كلمات، كلمة كلمة، وبعدهم الـcheckpoint. الكلمات دي بتتسجّل في مراجعتك أوتوماتيك.
