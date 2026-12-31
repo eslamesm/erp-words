@@ -12,53 +12,8 @@ import {
   type AiConfig,
   type AiErrorCode,
 } from "@/lib/ai";
+import { AI_PRESETS, presetForBaseUrl, type AiPreset } from "@/lib/aiPresets";
 
-interface AiPreset {
-  id: string;
-  labelKey?: string;
-  label?: string;
-  baseUrl: string;
-  model: string;
-  keysUrl: string;
-}
-
-const PRESETS: AiPreset[] = [
-  {
-    id: "gemini",
-    label: "Google AI Studio · Free",
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    model: "gemini-2.5-flash",
-    keysUrl: "https://aistudio.google.com/apikey",
-  },
-  {
-    id: "groq",
-    label: "Groq · Free",
-    baseUrl: "https://api.groq.com/openai/v1",
-    model: "openai/gpt-oss-120b",
-    keysUrl: "https://console.groq.com/keys",
-  },
-  {
-    id: "openrouter",
-    label: "OpenRouter · Free",
-    baseUrl: "https://openrouter.ai/api/v1",
-    model: "meta-llama/llama-3.3-70b-instruct:free",
-    keysUrl: "https://openrouter.ai/keys",
-  },
-  {
-    id: "openai",
-    label: "OpenAI",
-    baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
-    keysUrl: "https://platform.openai.com/api-keys",
-  },
-  {
-    id: "ollama",
-    labelKey: "set.aiOllama",
-    baseUrl: "http://localhost:11434/v1",
-    model: "llama3.1",
-    keysUrl: "https://ollama.com/download",
-  },
-];
 
 export function AssistantSettings() {
   const { t, lang } = useT();
@@ -105,8 +60,7 @@ export function AssistantSettings() {
     "mt-1 w-full rounded-xl border-2 border-slate-300 px-4 py-2.5 outline-none transition-colors focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white";
 
   const keysUrl =
-    PRESETS.find((p) => p.baseUrl.replace(/\/+$/, "") === cfg.baseUrl.replace(/\/+$/, ""))?.keysUrl ??
-    PRESETS[0].keysUrl;
+    presetForBaseUrl(cfg.baseUrl)?.keysUrl ?? AI_PRESETS[0].keysUrl;
 
   return (
     <section className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900">
@@ -120,7 +74,7 @@ export function AssistantSettings() {
         <div className="text-sm font-medium">{t("set.aiProvider")}</div>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t("set.aiProviderHint")}</p>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PRESETS.map((p) => {
+          {AI_PRESETS.map((p) => {
             const active = cfg.baseUrl.replace(/\/+$/, "") === p.baseUrl.replace(/\/+$/, "");
             return (
               <button
