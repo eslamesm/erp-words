@@ -155,6 +155,14 @@ function LearnContent() {
                 راجع الضعيف ({review.weak})
               </button>
             )}
+            {review.mistakes === 0 && review.weak === 0 && (
+              <button
+                onClick={() => startSession(pickByStrength(progress, "new", 10))}
+                className="rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700"
+              >
+                ابدأ ١٠ كلمات جديدة
+              </button>
+            )}
           </div>
         </section>
 
