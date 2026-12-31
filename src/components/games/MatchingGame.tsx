@@ -5,7 +5,8 @@ import { speak } from "@/lib/speech";
 import { useProgress } from "@/hooks/useProgress";
 import { useT } from "@/hooks/useT";
 import { GameFrame, GameResult } from "./GameFrame";
-import { playableWords, sample, shuffle } from "./util";
+import { sample, shuffle } from "./util";
+import { gamePool, type GamePoolInput } from "@/lib/gamePool";
 
 interface Tile {
   key: string;
@@ -16,8 +17,8 @@ interface Tile {
 
 const PAIRS = 6;
 
-function makeTiles(): Tile[] {
-  const words = sample(playableWords(), PAIRS);
+function makeTiles(input: GamePoolInput = {}): Tile[] {
+  const words = sample(gamePool(input).words, PAIRS);
   const tiles: Tile[] = words.flatMap((w) => [
     { key: `${w.id}-en`, wordId: w.id, text: w.english, type: "en" as const },
     { key: `${w.id}-ar`, wordId: w.id, text: w.arabic, type: "ar" as const },
@@ -27,10 +28,10 @@ function makeTiles(): Tile[] {
 
 export function MatchingGame({ onExit }: { onExit: () => void }) {
   const { t } = useT();
-  const { games, settings, recordGame } = useProgress();
+  const { games, settings, progress, recordGame } = useProgress();
   const rate = settings?.voiceRate ?? 0.95;
 
-  const [tiles, setTiles] = useState<Tile[]>(makeTiles);
+  const [tiles, setTiles] = useState<Tile[]>(() => makeTiles({ progress, pathDone: settings?.pathDone }));
   const [selected, setSelected] = useState<number[]>([]);
   const [matched, setMatched] = useState<string[]>([]);
   const [flawed, setFlawed] = useState(0);
