@@ -286,6 +286,16 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       setStreamingId(null);
       const code: AiErrorCode = e instanceof AiError ? e.code : "unknown";
       const detail = e instanceof AiError ? e.detail : undefined;
+      // رجوع تلقائي للمحرك المحلي: المستخدم لازم ياخد رد في كل الأحوال،
+      // وبعد الرد بنعرض سبب فشل الاتصال مع إعادة المحاولة.
+      const local = assistantRespond(userText, { pathId: getPath() ?? undefined });
+      push(
+        newMessage("assistant", `${t("assistant.fellBack")}\n\n${local.text}`, {
+          wordIds: local.wordIds,
+          chips: local.chips,
+          options: local.options,
+        })
+      );
       push(
         newMessage("assistant", t(aiErrorMessageKey(code)), {
           error: { code, detail, retryText: userText },
