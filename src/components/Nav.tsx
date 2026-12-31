@@ -21,6 +21,7 @@ interface NavItem {
 // القائمة الرئيسية الجديدة (10 أقسام)
 const LINKS: NavItem[] = [
   { href: "/", key: "nav.home", icon: "🏠" },
+  { href: "/path", key: "nav.path", icon: "🧭" },
   { href: "/lesson", key: "nav.lesson", icon: "🎓" },
   { href: "/vocabulary", key: "nav.vocabulary", icon: "📚" },
   { href: "/conversations", key: "nav.conversations", icon: "💬" },
