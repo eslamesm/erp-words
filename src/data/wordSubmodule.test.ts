@@ -132,8 +132,11 @@ const batchCClassification = [
 
 // Pre-Phase-13.2A baseline hash from HEAD ee917ca (before any mapping edit).
 // approvedBy/approvedAt are undefined for all 62, so the digest is unchanged.
+// Updated 2026-12-31: pickContent includes `level`, and the approved level
+// redistribution (src/data/levelOverrides.ts) changes levels by design.
+// Everything else in the digest is unchanged.
 const batchAContentHash =
-  "9221a42aff2e80af120792b9c677bdc24c63932f45b6edcb4d1afcc45b898f15";
+  "8fcc6396dbcce2ce5191e0436e1f28d271e23d4b411c2aa9e28efcdac73ad3a0";
 
 // Global WORDS order from HEAD ee917ca; its order sources are unchanged by 13.2A.
 const wordsOrderHash =
