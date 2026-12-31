@@ -17,7 +17,10 @@ export function AssistantWidget() {
     return () => clearTimeout(id);
   }, [pathname]);
 
-  if (pathname === "/assistant") return null;
+  // إخفاء الزر العائم في الشاشات اللي فيها خيارات أو أزرار في آخر الشاشة،
+  // لأنه كان بيغطي الخيار الرابع في الاختبار وزر «التالي» في تدريب النطق.
+  const HIDE_ON = ["/assistant", "/quiz", "/daily", "/pronounce", "/dictation", "/learn"];
+  if (HIDE_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
 
   return (
     <>

@@ -8,6 +8,7 @@ import { WORDS } from "@/data/words";
 import { isDue } from "@/lib/srs";
 import { useProgress } from "@/hooks/useProgress";
 import { Flashcard } from "@/components/Flashcard";
+import { pickByStrength, pickMistakes, summarise } from "@/lib/reviewStrength";
 
 type Screen = "config" | "session" | "done";
 
@@ -105,6 +106,8 @@ function LearnContent() {
     return WORDS.find((w) => w.id === id);
   }, [deck, index]);
 
+  const review = summarise(progress, WORDS.length);
+
   if (screen === "config") {
     return (
       <div className="flex flex-col gap-6">
@@ -115,6 +118,53 @@ function LearnContent() {
             وسنعيد تلقائيًا الكلمات التي تحددها «نسيته».
           </p>
         </div>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="text-lg font-bold">المراجعة</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            قوة كل كلمة بتتحسب من مراجعاتك: اللي بتنساه بيتفلت، واللي ثبت بيرتفع.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+            <span className="rounded-full bg-rose-100 px-3 py-1 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+              ضعيف {review.weak}
+            </span>
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+              متوسط {review.medium}
+            </span>
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              قوي {review.strong}
+            </span>
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              جديد {review.new}
+            </span>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {review.mistakes > 0 && (
+              <button
+                onClick={() => startSession(pickMistakes(progress, 10))}
+                className="rounded-xl bg-rose-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-rose-700"
+              >
+                إصلاح الأخطاء ({review.mistakes})
+              </button>
+            )}
+            {review.weak > 0 && (
+              <button
+                onClick={() => startSession(pickByStrength(progress, "weak", 10))}
+                className="rounded-xl border-2 border-slate-300 px-5 py-3 font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                راجع الضعيف ({review.weak})
+              </button>
+            )}
+            {review.mistakes === 0 && review.weak === 0 && (
+              <button
+                onClick={() => startSession(pickByStrength(progress, "new", 10))}
+                className="rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700"
+              >
+                ابدأ ١٠ كلمات جديدة
+              </button>
+            )}
+          </div>
+        </section>
 
         {preset && preset.length > 0 && (
           <section className="rounded-2xl border border-rose-200 bg-rose-50 p-5 dark:border-rose-900 dark:bg-rose-950/40">

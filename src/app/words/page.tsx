@@ -167,13 +167,15 @@ function WordsContent() {
             {lv === "all" ? "كل المستويات" : lv}
           </button>
         ))}
-        <span className="mx-1 text-slate-300 dark:text-slate-600">|</span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-bold text-slate-500 dark:text-slate-400">نوع الكلمة:</span>
         {(
           [
             { id: "all", label: "الكل" },
-            { id: "verb", label: "فعل 🅰️" },
-            { id: "noun", label: "اسم 🅰️" },
+            { id: "verb", label: "فعل" },
+            { id: "noun", label: "اسم" },
           ] as { id: "all" | "verb" | "noun"; label: string }[]
         ).map((p) => (
           <button

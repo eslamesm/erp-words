@@ -14,6 +14,12 @@ import { UpdateCenter } from "@/components/UpdateCenter";
 import { signOut } from "@/lib/auth";
 import { getEnglishVoices, setPreferredVoice, speak, warmUpVoices, type VoiceInfo } from "@/lib/speech";
 import { resizeImageToDataUrl } from "@/lib/avatar";
+import {
+  notifyState,
+  requestNotifyPermission,
+  systemNotificationAvailable,
+  type NotifyState,
+} from "@/lib/notifyPermission";
 import { useT } from "@/hooks/useT";
 import type { Lang } from "@/lib/i18n";
 
@@ -27,10 +33,15 @@ export default function SettingsPage() {
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [voices, setVoices] = useState<VoiceInfo[]>([]);
   const [avatarMsg, setAvatarMsg] = useState<string | null>(null);
+  const [notify, setNotify] = useState<NotifyState>("default");
   const fileRef = useRef<HTMLInputElement>(null);
   const avatarRef = useRef<HTMLInputElement>(null);
 
   const meta = profile ? PLAN_META[profile.level] : null;
+
+  useEffect(() => {
+    setNotify(notifyState());
+  }, []);
 
   useEffect(() => {
     warmUpVoices();
@@ -74,12 +85,6 @@ export default function SettingsPage() {
       setAvatarMsg(null);
     } catch {
       setAvatarMsg(t("set.avatarBad"));
-    }
-  }
-
-  function requestNotifyPermission() {
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
-      void Notification.requestPermission();
     }
   }
 
@@ -275,12 +280,32 @@ export default function SettingsPage() {
             checked={settings?.scheduleEnabled ?? false}
             onChange={(e) => {
               const v = e.target.checked;
-              if (v) requestNotifyPermission();
               updateSettings({ ...settings, scheduleEnabled: v });
+              if (v) void requestNotifyPermission().then(setNotify);
             }}
             className="h-5 w-5 accent-emerald-600"
           />
         </label>
+        {settings?.scheduleEnabled && !systemNotificationAvailable(notify) && (
+          <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <p className="font-semibold">
+              {notify === "denied"
+                ? t("set.notifyDenied")
+                : notify === "unsupported"
+                  ? t("set.notifyUnsupported")
+                  : t("set.notifyDefault")}
+            </p>
+            {notify === "default" && (
+              <button
+                type="button"
+                onClick={() => void requestNotifyPermission().then(setNotify)}
+                className="mt-2 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white"
+              >
+                {t("set.notifyAllow")}
+              </button>
+            )}
+          </div>
+        )}
         {settings?.scheduleEnabled && (
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div>

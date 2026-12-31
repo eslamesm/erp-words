@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useProgress } from "@/hooks/useProgress";
 import { useT } from "@/hooks/useT";
 import { WordChallenge } from "@/components/games/WordChallenge";
@@ -63,6 +64,41 @@ export default function GamesPage() {
             </button>
           );
         })}
+      </div>
+
+      <div>
+        <h2 className="text-xl font-bold">تدريبات إضافية</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          More practice · تسمع وتكتب، واختبار سريع
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Link
+            href="/dictation"
+            className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-5 text-start shadow-sm transition-transform hover:scale-[1.01] hover:border-emerald-400 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="text-3xl">🎧</div>
+            <div className="text-lg font-bold">التفقيط الصوتي</div>
+            <div className="text-sm text-slate-500 dark:text-slate-400">
+              اسمع الكلمة أو الجملة واكتبها بالإنجليزية — تدريب قوي على السمع والهجاء.
+            </div>
+            <div className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              ابدأ ←
+            </div>
+          </Link>
+          <Link
+            href="/quiz"
+            className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-5 text-start shadow-sm transition-transform hover:scale-[1.01] hover:border-emerald-400 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="text-3xl">📝</div>
+            <div className="text-lg font-bold">اختبار سريع</div>
+            <div className="text-sm text-slate-500 dark:text-slate-400">
+              ١٠ أسئلة على مفردات وحدة أو كل الوحدات.
+            </div>
+            <div className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              ابدأ ←
+            </div>
+          </Link>
+        </div>
       </div>
     </div>
   );

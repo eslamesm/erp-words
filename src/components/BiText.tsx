@@ -20,8 +20,21 @@ export function BiText({
 
   return (
     <span
-      className={`${hasAr ? "cursor-pointer " : ""}${className}`}
-      onDoubleClick={hasAr ? () => setShowAr((v) => !v) : undefined}
+      className={`${hasAr ? "cursor-pointer rounded-sm decoration-dotted underline-offset-4 hover:underline " : ""}${className}`}
+      role={hasAr ? "button" : undefined}
+      tabIndex={hasAr ? 0 : undefined}
+      aria-expanded={hasAr ? showAr : undefined}
+      onClick={hasAr ? () => setShowAr((v) => !v) : undefined}
+      onKeyDown={
+        hasAr
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setShowAr((v) => !v);
+              }
+            }
+          : undefined
+      }
       title={hasAr ? t("paths.dblHint") : undefined}
     >
       {en}

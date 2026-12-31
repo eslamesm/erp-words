@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendReset, signIn, signUp } from "@/lib/auth";
+import { useT } from "@/hooks/useT";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -28,6 +29,8 @@ export function AuthPanel({ onLoggedIn }: Props) {
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [pending, setPending] = useState(false);
 
+  const { t } = useT();
+
   function finishLogin() {
     onLoggedIn?.();
     const next = requestedDestination();
@@ -35,13 +38,13 @@ export function AuthPanel({ onLoggedIn }: Props) {
   }
 
   const title =
-    mode === "signin" ? "تسجيل الدخول" : mode === "signup" ? "إنشاء حساب" : "استعادة كلمة المرور";
+    mode === "signin" ? t("auth.signin") : mode === "signup" ? t("auth.signup") : t("auth.reset");
 
   async function submit() {
     if (pending) return;
     setMsg(null);
     if (!email.trim()) {
-      setMsg({ kind: "err", text: "أدخل البريد الإلكتروني." });
+      setMsg({ kind: "err", text: t("auth.emailRequired") });
       return;
     }
     if (mode !== "reset" && password.length < 6) {
@@ -61,15 +64,15 @@ export function AuthPanel({ onLoggedIn }: Props) {
           });
           setMode("signin");
         } else {
-          setMsg({ kind: "ok", text: "تم إنشاء حسابك وتسجيل الدخول ✓" });
+          setMsg({ kind: "ok", text: t("auth.created") });
           finishLogin();
         }
       } else if (mode === "signin") {
         const res = await signIn(email, password);
         if (!res.ok) {
-          setMsg({ kind: "err", text: res.error ?? "تعذّر تسجيل الدخول." });
+          setMsg({ kind: "err", text: res.error ?? t("auth.failed") });
         } else {
-          setMsg({ kind: "ok", text: "تم تسجيل الدخول ✓" });
+          setMsg({ kind: "ok", text: t("auth.signedIn") });
           finishLogin();
         }
       } else {
@@ -143,17 +146,17 @@ export function AuthPanel({ onLoggedIn }: Props) {
       <div className="flex items-center justify-center gap-3 text-xs text-slate-500 dark:text-slate-400">
         {mode !== "signin" && (
           <button onClick={() => { setMode("signin"); setMsg(null); }} className="hover:underline">
-            لديّ حساب
+            {t("auth.haveAccount")}
           </button>
         )}
         {mode !== "signup" && (
           <button onClick={() => { setMode("signup"); setMsg(null); }} className="hover:underline">
-            حساب جديد
+            {t("auth.newAccount")}
           </button>
         )}
         {mode !== "reset" && (
           <button onClick={() => { setMode("reset"); setMsg(null); }} className="hover:underline">
-            نسيت كلمة المرور
+            {t("auth.forgot")}
           </button>
         )}
       </div>

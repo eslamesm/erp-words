@@ -19,7 +19,7 @@ export interface DictationItem {
 interface Props {
   items: DictationItem[];
   voiceRate: number;
-  onFinish: (result: { correct: number; total: number }) => void;
+  onFinish: (result: { correct: number; total: number; missed: string[] }) => void;
 }
 
 type Method = "type" | "voice";
@@ -44,6 +44,7 @@ export function Dictation({ items, voiceRate, onFinish }: Props) {
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [micError, setMicError] = useState<string | null>(null);
+  const [missed, setMissed] = useState<string[]>([]);
 
   const voiceSupported = isSpeechRecognitionSupported();
 
@@ -78,6 +79,7 @@ export function Dictation({ items, voiceRate, onFinish }: Props) {
     if (checked !== null) return;
     setChecked(ok);
     if (ok) setScore((s) => s + 1);
+    else setMissed((m) => (m.includes(current.id) ? m : [...m, current.id]));
   }
 
   function check() {
@@ -119,7 +121,7 @@ export function Dictation({ items, voiceRate, onFinish }: Props) {
     } else {
       const finalScore = score;
       setFinished(true);
-      onFinish({ correct: finalScore, total: list.length });
+      onFinish({ correct: finalScore, total: list.length, missed });
     }
   }
 
