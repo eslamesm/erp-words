@@ -19,7 +19,8 @@ import {
   type SentenceCorrection,
 } from "@/lib/writingPractice";
 import { seedAssistantQuestion } from "@/lib/assistantSeed";
-import type { CoachContext } from "@/lib/writingCoach";
+import { coachSystemPrompt, type CoachContext } from "@/lib/writingCoach";
+import { AiError, aiChat, isAiConfigured, readAiConfig } from "@/lib/ai";
 import {
   EMPTY_WRITING_SUMMARY,
   loadWritingAttempts,
@@ -89,6 +90,15 @@ export default function WritePage() {
   const [freePrompt, setFreePrompt] = useState(() => buildFreePrompt({ progress, pathDone }));
   const [freeText, setFreeText] = useState("");
   const [freeReview, setFreeReview] = useState<FreeWritingReview | null>(null);
+  // التصحيح الذكي: بيشتغل تلقائيًا لو فيه مفتاح، والمحلي شغال في كل الأحوال.
+  const [aiReady, setAiReady] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiReply, setAiReply] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAiReady(isAiConfigured());
+  }, []);
 
   const ex = exercises[idx];
   const summary = summariseWriting(results);
@@ -164,9 +174,49 @@ export default function WritePage() {
     setTCorrect(0);
   }
 
+  /** التصحيح الذكي بنفس شكل رد المدرّب: الغلط، القاعدة، مثال، سؤال واحد. */
+  async function runAiCorrection(review: FreeWritingReview) {
+    const cfg = readAiConfig();
+    if (!isAiConfigured(cfg)) return;
+    setAiBusy(true);
+    setAiError(null);
+    setAiReply(null);
+    try {
+      const ctx: CoachContext = {
+        kind: "free",
+        given: freeText,
+        answer: review.corrected,
+        promptAr: freePrompt.topicAr,
+        issues: review.issues,
+        missing: freePrompt.targets
+          .filter((t) => review.wordsMissing.includes(t.wordId))
+          .map((t) => t.english),
+      };
+      const reply = await aiChat(
+        [
+          { role: "system", content: coachSystemPrompt(ctx) },
+          { role: "user", content: freeText },
+        ],
+        cfg
+      );
+      setAiReply(reply.trim());
+    } catch (e) {
+      const code = e instanceof AiError ? e.code : "unknown";
+      setAiError(
+        code === "not_configured"
+          ? "مفيش مفتاح للمساعد — التصحيح المحلي فوق شغال."
+          : "المساعد الذكي مش متاح دلوقتي (شبكة أو مفتاح). التصحيح المحلي فوق شغال — جرّب تاني."
+      );
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   function checkFree() {
     const r = reviewFreeWriting(freeText, freePrompt);
     setFreeReview(r);
+    setAiReply(null);
+    setAiError(null);
     for (const id of r.wordsUsed) rate(id, "good");
     for (const id of r.wordsMissing) rate(id, "again");
     setStats(
@@ -178,6 +228,8 @@ export default function WritePage() {
         })
       )
     );
+    // مفتاح موجود = تصحيح حقيقي من المساعد كمان، مش القواعد المحلية بس.
+    if (isAiConfigured()) void runAiCorrection(r);
   }
 
   /** بيسلّم السؤال وسياق الغلطة للمساعد الذكي ويفتح صفحته. */
@@ -190,6 +242,8 @@ export default function WritePage() {
     setFreePrompt(buildFreePrompt({ progress, pathDone }));
     setFreeText("");
     setFreeReview(null);
+    setAiReply(null);
+    setAiError(null);
   }
 
   const tabs = (
@@ -396,18 +450,21 @@ export default function WritePage() {
             placeholder="Write a few sentences about your work…"
             className="mt-3 w-full rounded-xl border-2 border-slate-300 px-4 py-3 text-lg leading-8 outline-none transition-colors focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           />
-          {freeReview && (
+          {freeReview && (() => {
+            const grammar = freeReview.grammarFixes;
+            const verdict = freeReview.ok ? "correct" : grammar.length >= 2 ? "wrong" : "close";
+            const label = freeReview.ok
+              ? "✅ كتابة سليمة"
+              : grammar.length >= 2
+                ? `🔴 فيها ${grammar.length} أخطاء قواعد`
+                : grammar.length === 1
+                  ? "🟡 فيها خطأ قاعدة واحد"
+                  : "🟡 محتاجة تعديل بسيط";
+            const surface = freeReview.issues.filter((i) => !grammar.some((f) => f.type === i.type));
+            return (
             <div className="mt-4 flex flex-col gap-2">
-              <div
-                className={`rounded-2xl border p-4 ${
-                  freeReview.ok
-                    ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40"
-                    : "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40"
-                }`}
-              >
-                <p className="font-bold">
-                  {freeReview.ok ? "✅ كتابة سليمة" : "🟡 محتاجة تعديل بسيط"}
-                </p>
+              <div className={`rounded-2xl border p-4 ${verdictClasses(verdict)}`}>
+                <p className="font-bold">{label}</p>
                 <p className="mt-1 text-sm">
                   {freeReview.wordCount} كلمة · {freeReview.sentenceCount} جملة · استخدمت{" "}
                   {freeReview.wordsUsed.length} من {freePrompt.targets.length} كلمة من درسك
@@ -421,14 +478,58 @@ export default function WritePage() {
                       .join(", ")}
                   </p>
                 )}
+                {grammar.length > 0 && (
+                  <p className="mt-3 text-sm">
+                    <span className="font-semibold">الصح: </span>
+                    <span dir="ltr" className="font-bold">{freeReview.corrected}</span>
+                  </p>
+                )}
               </div>
-              {freeReview.issues.length > 0 && (
+
+              {grammar.length > 0 && (
+                <ul className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
+                  {grammar.map((f, i) => (
+                    <li key={`${f.type}-${i}`}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span dir="ltr" className="rounded bg-rose-50 px-2 py-0.5 font-semibold text-rose-700 line-through dark:bg-rose-950/40 dark:text-rose-300">
+                          {f.snippet}
+                        </span>
+                        <span aria-hidden>→</span>
+                        <span dir="ltr" className="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                          {f.corrected}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{f.rule}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {surface.length > 0 && (
                 <ul className="flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
-                  {freeReview.issues.map((i) => (
+                  {surface.map((i) => (
                     <li key={i.type}>• {i.message}</li>
                   ))}
                 </ul>
               )}
+
+              {aiReady && (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm dark:border-sky-900 dark:bg-sky-950/40">
+                  <p className="font-bold">🤖 تصحيح المساعد الذكي</p>
+                  {aiBusy && <p className="mt-1 text-slate-600 dark:text-slate-300">بيصحّح كتابتك…</p>}
+                  {aiReply && <p className="mt-1 whitespace-pre-wrap leading-7">{aiReply}</p>}
+                  {aiError && <p className="mt-1 text-rose-700 dark:text-rose-300">{aiError}</p>}
+                  {!aiBusy && (
+                    <button
+                      onClick={() => void runAiCorrection(freeReview)}
+                      className="mt-2 rounded-xl border border-sky-300 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 dark:border-sky-700 dark:text-sky-200 dark:hover:bg-sky-900"
+                    >
+                      {aiReply || aiError ? "جرّب تاني" : "صحّح بذكاء"}
+                    </button>
+                  )}
+                </div>
+              )}
+
               <button
                 onClick={() =>
                   askAssistant("صحّح كتابتي دي", {
@@ -446,7 +547,8 @@ export default function WritePage() {
                 🤖 اشرحلي الغلط
               </button>
             </div>
-          )}
+            );
+          })()}
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={checkFree}

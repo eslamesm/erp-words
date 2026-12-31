@@ -7,10 +7,12 @@ import { MODULES } from "@/data/modules";
 import { useProgress } from "@/hooks/useProgress";
 import { isDue } from "@/lib/srs";
 import { dayKey } from "@/lib/dates";
+import { useT } from "@/hooks/useT";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default function ProgressPage() {
+  const { t, lang } = useT();
   const { stats, progress } = useProgress();
   const [copied, setCopied] = useState(false);
   const [todayMs, setTodayMs] = useState(0);
@@ -68,13 +70,13 @@ export default function ProgressPage() {
 
   async function copySummary() {
     const lines = [
-      `📊 ملخصي الأسبوعي — ERP Words`,
-      `👣 أيام النشاط: ${week.activeDays} من 7`,
-      `🔁 عدد المراجعات: ${week.total}`,
-      `🏆 كلمات أتقنتها هذا الأسبوع: ${week.masteredWeek}`,
-      `🎯 دقة عامة: ${accuracy}%`,
-      `🔥 سلسلة الأيام: ${stats?.streak ?? 0}`,
-      `📚 إجمالي المتقن: ${mastered}`,
+      `📊 ${t("prog.summaryTitle")} — ERP Words`,
+      `👣 ${t("prog.activeDays")}: ${week.activeDays}/7`,
+      `🔁 ${t("prog.reviewsCount")}: ${week.total}`,
+      `🏆 ${t("prog.masteredWeek")}: ${week.masteredWeek}`,
+      `🎯 ${t("prog.accuracyOverall")}: ${accuracy}%`,
+      `🔥 ${t("prog.streakDays")}: ${stats?.streak ?? 0}`,
+      `📚 ${t("prog.masteredTotal")}: ${mastered}`,
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
@@ -92,9 +94,10 @@ export default function ProgressPage() {
       .sort((a, b) => a.wordId.localeCompare(b.wordId))
       .map((p) => {
         const w = wordById(p.wordId);
-        const moduleLabel = w ? MODULES.find((m) => m.id === w.module)?.labelAr ?? w.module : "";
+        const mod = w ? MODULES.find((m) => m.id === w.module) : undefined;
+        const moduleLabel = w ? (lang === "en" ? mod?.labelEn ?? w.module : mod?.labelAr ?? w.module) : "";
         const due = new Date(p.due).toLocaleDateString("sv");
-        const isMastered = p.reps >= 5 && p.interval >= 21 ? "نعم" : "لا";
+        const isMastered = p.reps >= 5 && p.interval >= 21 ? "yes" : "no";
         return [p.wordId, w ? `"${w.english}"` : "", `"${w?.arabic ?? ""}"`, `"${moduleLabel}"`, w?.level ?? "", p.reps, p.interval, p.lapses, due, p.correctCount, p.wrongCount, isMastered].join(",");
       });
     const csvBlob = new Blob([`\uFEFF${header}\n${rows.join("\n")}`], { type: "text/csv;charset=utf-8" });
@@ -111,16 +114,16 @@ export default function ProgressPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-3xl font-bold">📈 التقدم</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-300">إحصائياتك في التعلم والتكرار المتباعد.</p>
+        <h1 className="text-3xl font-bold">📈 {t("prog.title")}</h1>
+        <p className="mt-2 text-slate-600 dark:text-slate-300">{t("prog.subtitle")}</p>
       </div>
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: "إجمالي المراجعات", value: stats?.reviews ?? 0, icon: "🔁" },
-          { label: "دقة الإجابات", value: `${accuracy}%`, icon: "🎯" },
-          { label: "كلمات تامة", value: mastered, icon: "🏆" },
-          { label: "أيام متتالية", value: stats?.streak ?? 0, icon: "🔥" },
+          { label: t("prog.totalReviews"), value: stats?.reviews ?? 0, icon: "🔁" },
+          { label: t("prog.accuracy"), value: `${accuracy}%`, icon: "🎯" },
+          { label: t("prog.masteredWords"), value: mastered, icon: "🏆" },
+          { label: t("prog.streak"), value: stats?.streak ?? 0, icon: "🔥" },
         ].map((s) => (
           <div
             key={s.label}
@@ -136,32 +139,30 @@ export default function ProgressPage() {
       <section className="rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm dark:border-emerald-900 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold">📊 ملخص أسبوعك</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              آخر 7 أيام — صديق للتصوير، ومشاركته بنقرة أو تصديره جدول Excel/CSV.
-            </p>
+            <h2 className="text-xl font-bold">📊 {t("prog.weekTitle")}</h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("prog.weekHint")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={copySummary}
               className="rounded-xl border border-emerald-300 px-4 py-2 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-950"
             >
-              {copied ? "✓ نُسخ!" : "📋 نسخ الملخص"}
+              {copied ? `✓ ${t("prog.copied")}` : `📋 ${t("prog.copySummary")}`}
             </button>
             <button
               onClick={exportCsv}
               className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
             >
-              ⬇️ تصدير CSV
+              ⬇️ {t("prog.exportCsv")}
             </button>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { icon: "👣", label: "أيام النشاط", value: `${week.activeDays}/7` },
-            { icon: "🔁", label: "مراجعات الأسبوع", value: week.total },
-            { icon: "🏆", label: "أُتقنت هذا الأسبوع", value: week.masteredWeek },
-            { icon: "🔥", label: "سلسلة الأيام", value: stats?.streak ?? 0 },
+            { icon: "👣", label: t("prog.activeDays"), value: `${week.activeDays}/7` },
+            { icon: "🔁", label: t("prog.weekReviews"), value: week.total },
+            { icon: "🏆", label: t("prog.weekMastered"), value: week.masteredWeek },
+            { icon: "🔥", label: t("prog.streakDays"), value: stats?.streak ?? 0 },
           ].map((s) => (
             <div key={s.label} className="rounded-2xl bg-emerald-50 p-3 text-center dark:bg-emerald-950/40">
               <div className="text-2xl">{s.icon}</div>
@@ -172,17 +173,17 @@ export default function ProgressPage() {
         </div>
         {week.top > 0 && (
           <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-300">
-            أفضل يوم هذا الأسبوع: <strong>{week.top}</strong> مراجعة • متوسط يومي:{" "}
+            {t("prog.bestDay")} <strong>{week.top}</strong> · {t("prog.dailyAverage")}{" "}
             <strong>{week.total > 0 ? Math.round((week.total / Math.max(1, week.activeDays)) * 10) / 10 : 0}</strong>
           </p>
         )}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="mb-3 font-bold">نشاط آخر 14 يومًا</h2>
+        <h2 className="mb-3 font-bold">{t("prog.activity14")}</h2>
         {stats?.reviews === 0 ? (
           <p className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
-            لا يوجد نشاط بعد. ابدأ جلسة تعلم أولًا!
+            {t("prog.noActivity")}
           </p>
         ) : (
           <div className="flex h-28 items-end gap-1">
@@ -193,7 +194,7 @@ export default function ProgressPage() {
                     h.count > 0 ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-800"
                   }`}
                   style={{ height: `${Math.max(4, (h.count / maxCount) * 100)}%` }}
-                  title={`${h.count} مراجعات`}
+                  title={`${h.count}`}
                 />
                 {i % 2 === 0 && <span className="text-[9px] text-slate-400">{h.day.slice(8)}</span>}
               </div>
@@ -205,20 +206,20 @@ export default function ProgressPage() {
       <section className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{learning}</div>
-          <div className="mt-1 text-xs text-slate-500">قيد التعلم</div>
+          <div className="mt-1 text-xs text-slate-500">{t("prog.learning")}</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xl font-bold text-rose-600">🔔 {dueToday}</div>
-          <div className="mt-1 text-xs text-slate-500">مستحقة للتعلم اليوم</div>
+          <div className="mt-1 text-xs text-slate-500">{t("prog.dueToday")}</div>
         </div>
       </section>
 
       {dueWords.length > 0 && (
         <section>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-bold">كلمات مستحقة الآن</h2>
+            <h2 className="font-bold">{t("prog.dueNowTitle")}</h2>
             <Link href="/learn" className="text-sm font-semibold text-emerald-600 hover:underline dark:text-emerald-400">
-              راجعها الآن ←
+              {t("prog.reviewNow")} ←
             </Link>
           </div>
           <div className="flex flex-col gap-2">
@@ -234,7 +235,7 @@ export default function ProgressPage() {
                   <span className="hidden text-sm text-emerald-700 sm:inline dark:text-emerald-300">{w!.arabic}</span>
                 </div>
                 <span className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                  مستحقة الآن
+                  {t("prog.dueNow")}
                 </span>
               </div>
             ))}
@@ -253,16 +254,16 @@ export default function ProgressPage() {
           <section className="rounded-2xl border border-rose-200 bg-rose-50 p-5 dark:border-rose-900 dark:bg-rose-950/40">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="font-bold text-rose-800 dark:text-rose-300">🔁 مراجعة الأخطاء</h2>
+                <h2 className="font-bold text-rose-800 dark:text-rose-300">🔁 {t("prog.mistakesTitle")}</h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                  {mistakes.length} كلمة أخطأت فيها سابقًا — مراجعتها اليوم ترفع دقتك وتثبّتها.
+                  {t("prog.mistakesHint", { n: mistakes.length })}
                 </p>
               </div>
               <Link
                 href={`/learn?ids=${ids}`}
                 className="shrink-0 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-rose-700"
               >
-                راجعها كلها ←
+                {t("prog.reviewAll")} ←
               </Link>
             </div>
           </section>
@@ -270,7 +271,7 @@ export default function ProgressPage() {
       })()}
 
       <p className="text-center text-xs text-slate-400">
-        نظام التكرار المتباعد (SRS) يعرض الكلمات قبل نسيانها بمعدل متزايد.
+        {t("prog.srsNote")}
       </p>
     </div>
   );

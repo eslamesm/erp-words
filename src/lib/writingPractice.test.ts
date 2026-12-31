@@ -147,4 +147,31 @@ describe("الكتابة الحرة (دفعة ٢)", () => {
     const r = reviewFreeWriting("Short.", p);
     expect(r.issues.map((i) => i.type)).toContain("short");
   });
+
+  it("يمسك أخطاء القواعد مش الشكل بس (جملة إسلام)", () => {
+    const p = buildFreePrompt();
+    const text =
+      "I am work in support team and i make invoice for customer yesterday. He dont know the system good.";
+    const r = reviewFreeWriting(text, p);
+    const types = r.issues.map((i) => i.type);
+    expect(types).toContain("be-base-verb");
+    expect(types).toContain("third-person-dont");
+    expect(types).toContain("missing-be");
+    expect(types).toContain("missing-article");
+    expect(types).toContain("past-tense");
+    expect(r.grammarCount).toBeGreaterThanOrEqual(4);
+    expect(r.corrected).toContain("I work");
+    expect(r.corrected).toContain("doesn't know");
+    expect(r.corrected).toContain("system is good");
+    expect(r.ok).toBe(false);
+  });
+
+  it("الكتابة السليمة بتفضل سليمة من غير أخطاء قواعد", () => {
+    const p = buildFreePrompt();
+    const words = p.targets.map((t) => t.english).join(", ");
+    const text = `Today I checked the invoice and the report. The system is ready. I wrote ${words}.`;
+    const r = reviewFreeWriting(text, p);
+    expect(r.grammarCount).toBe(0);
+    expect(r.corrected).toBe(text);
+  });
 });

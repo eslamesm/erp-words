@@ -12,6 +12,7 @@ export const TINY_UNIT_WORDS = 3;
 export interface PathStage {
   id: string;
   label: string;
+  labelEn: string;
   wordIds: string[];
   indexInUnit: number;
   indexInPath: number;
@@ -81,6 +82,7 @@ export function buildPath(
         stages.push({
           id: `${unitId}-s${indexInUnit}`,
           label: `المرحلة ${indexInUnit}`,
+          labelEn: `Stage ${indexInUnit}`,
           wordIds: chunk.map((w) => w.id),
           indexInUnit,
           indexInPath: 0,
@@ -140,6 +142,7 @@ function mergeTinyUnits(
     stages.push({
       id: `${unitId}-s${indexInUnit}`,
       label: `المرحلة ${indexInUnit}`,
+      labelEn: `Stage ${indexInUnit}`,
       wordIds: chunk,
       indexInUnit,
       indexInPath: 0,

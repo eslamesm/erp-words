@@ -7,6 +7,7 @@ import { WORDS } from "@/data/words";
 import { Quiz } from "@/components/Quiz";
 import { speak } from "@/lib/speech";
 import { useProgress } from "@/hooks/useProgress";
+import { useT } from "@/hooks/useT";
 import {
   CHECKPOINT_PASS,
   buildPath,
@@ -17,15 +18,16 @@ import {
   type PathStage,
 } from "@/lib/learningPath";
 
-const LEVEL_LABEL: Record<string, string> = {
-  A1: "مبتدئ تمامًا",
-  A2: "مبتدئ",
-  B1: "متوسط",
-  B2: "متوسط متقدم",
-  C1: "متقدم",
+const LEVEL_LABEL_KEY: Record<string, string> = {
+  A1: "level.A1",
+  A2: "level.A2",
+  B1: "level.B1",
+  B2: "level.B2",
+  C1: "level.C1",
 };
 
 export default function PathPage() {
+  const { t, lang } = useT();
   const { settings, updateSettings, recordQuiz, stats } = useProgress();
   const done = settings.pathDone ?? {};
 
@@ -50,10 +52,12 @@ export default function PathPage() {
   }, [path, stage]);
 
   // عنوان الدرس: أول كلمة إنجليزي في المرحلة، عشان المستخدم يعرف الدرس بيعلم إيه.
+  const stageLabel = (s: PathStage): string => (lang === "en" ? s.labelEn : s.label);
+
   const lessonTitle = (s: PathStage): string => {
     const first = WORDS.find((w) => w.id === s.wordIds[0]);
     const extra = s.wordIds.length - 1;
-    if (!first) return `مرحلة ${s.indexInUnit}`;
+    if (!first) return t("path.stageN", { n: s.indexInUnit });
     return extra > 0 ? `${first.english} +${extra}` : first.english;
   };
 
@@ -106,17 +110,18 @@ export default function PathPage() {
           onClick={() => setStage(null)}
           className="self-start text-sm text-slate-500 hover:underline dark:text-slate-400"
         >
-          → رجوع للمسار
+          → {t("path.backToPath")}
         </button>
         <div>
           {currentUnit && (
             <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-              {currentUnit.icon} {currentUnit.labelAr} · الدرس {stage.indexInUnit} من {currentUnit.stages.length}
+              {currentUnit.icon} {lang === "en" ? currentUnit.labelEn : currentUnit.labelAr} ·{" "}
+              {t("path.lessonOf", { n: stage.indexInUnit, total: currentUnit.stages.length })}
             </p>
           )}
-          <h1 className="text-2xl font-bold">درس {stage.label}</h1>
+          <h1 className="text-2xl font-bold">{t("path.lessonTitle", { label: stageLabel(stage) })}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {stageWords.length} كلمات، كلمة كلمة، وبعدهم الـcheckpoint. الكلمات دي بتتسجّل في مراجعتك أوتوماتيك.
+            {t("path.lessonIntro", { n: stageWords.length })}
           </p>
           <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-300" dir="ltr">
             {stageWords.map((x) => x.english).join(" · ")}
@@ -127,12 +132,12 @@ export default function PathPage() {
           href="/write"
           className="block rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-bold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
         >
-          ✍️ اكتب اللي اتعلمته — تدريب كتابة على كلمات الدرس
+          ✍️ {t("path.writeCta")}
         </a>
 
         <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs text-slate-400">
-            {cardIndex + 1} من {stageWords.length}
+            {t("path.cardOf", { n: cardIndex + 1, total: stageWords.length })}
           </p>
           <p className="mt-3 text-3xl font-extrabold" dir="ltr">
             {w.english}
@@ -152,7 +157,7 @@ export default function PathPage() {
             onClick={() => speak(w.english)}
             className="mt-4 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 px-6 py-2 text-sm font-bold text-white"
           >
-            🔊 اسمع
+            🔊 {t("path.listen")}
           </button>
         </div>
 
@@ -162,21 +167,21 @@ export default function PathPage() {
             disabled={cardIndex === 0}
             className="rounded-xl border-2 border-slate-300 px-5 py-3 font-semibold text-slate-600 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
           >
-            ← السابق
+            ← {t("path.previous")}
           </button>
           {cardIndex + 1 < stageWords.length ? (
             <button
               onClick={() => setCardIndex((i) => i + 1)}
               className="flex-1 rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900"
             >
-              الكلمة اللي بعدها ←
+              {t("path.nextWord")} ←
             </button>
           ) : (
             <button
               onClick={() => setPhase("quiz")}
               className="flex-1 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-700"
             >
-              ابدأ الـcheckpoint ←
+              {t("path.startCheckpoint")} ←
             </button>
           )}
         </div>
@@ -191,10 +196,10 @@ export default function PathPage() {
         <div className="flex flex-col items-center gap-4 py-10 text-center">
           <div className="text-6xl">{result.passed ? "🎉" : "💪"}</div>
           <h1 className="text-2xl font-bold">
-            {result.passed ? "عدّيت الـcheckpoint" : "محتاج محاولة كمان"}
+            {result.passed ? t("path.passed") : t("path.failed")}
           </h1>
           <p className="text-slate-600 dark:text-slate-300">
-            نتيجتك {result.score}% — المطلوب {CHECKPOINT_PASS}%
+            {t("path.score", { score: result.score, pass: CHECKPOINT_PASS })}
           </p>
           <div className="mt-2 flex flex-wrap justify-center gap-3">
             {!result.passed && (
@@ -202,7 +207,7 @@ export default function PathPage() {
                 onClick={() => setResult(null)}
                 className="rounded-xl border-2 border-slate-300 px-6 py-3 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                🔁 أعد المحاولة
+                🔁 {t("path.retry")}
               </button>
             )}
             <button
@@ -212,14 +217,14 @@ export default function PathPage() {
               }}
               className="rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900"
             >
-              رجوع للمسار
+              {t("path.backToPath")}
             </button>
             {result.passed && nextStage && (
               <button
                 onClick={() => start(nextStage)}
                 className="rounded-xl bg-emerald-600 px-6 py-3 font-semibold text-white hover:bg-emerald-700"
               >
-                المرحلة اللي بعدها ←
+                {t("path.nextStage")} ←
               </button>
             )}
           </div>
@@ -233,11 +238,11 @@ export default function PathPage() {
           onClick={() => setStage(null)}
           className="self-start text-sm text-slate-500 hover:underline dark:text-slate-400"
         >
-          → رجوع للمسار
+          → {t("path.backToPath")}
         </button>
-        <h1 className="text-2xl font-bold">checkpoint — {stage.label}</h1>
+        <h1 className="text-2xl font-bold">checkpoint — {stageLabel(stage)}</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          {stageWords.length} كلمة في المرحلة دي، والاختبار ٥ أسئلة. النجاح من {CHECKPOINT_PASS}%.
+          {t("path.checkpointIntro", { n: stageWords.length, pass: CHECKPOINT_PASS })}
         </p>
         <Quiz words={stageWords} questionCount={5} mode="mix" onFinish={finish} />
       </div>
@@ -247,28 +252,26 @@ export default function PathPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-3xl font-bold">🧭 المسار</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-300">
-          من A1 لـ C1، مستوى ورا مستوى، ووحدة ورا وحدة، وكل مرحلة بتفتح اللي بعدها لما تعدّي الـcheckpoint.
-        </p>
+        <h1 className="text-3xl font-bold">🧭 {t("path.title")}</h1>
+        <p className="mt-2 text-slate-600 dark:text-slate-300">{t("path.subtitle")}</p>
       </div>
 
       {current && (
         <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">أنت هنا</p>
+            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{t("path.youAreHere")}</p>
             <span className="rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
-              {(stats?.streak ?? 0) > 0 ? `🔥 ${stats?.streak} يوم متتالي` : "🔥 ابدأ سلسلتك"}
+              {(stats?.streak ?? 0) > 0 ? t("path.streak", { n: stats?.streak ?? 0 }) : t("path.startStreak")}
             </span>
           </div>
           <p className="mt-1 text-lg font-bold text-emerald-900 dark:text-emerald-200">
-            {current.label} · {current.wordIds.length} كلمة
+            {stageLabel(current)} · {t("path.wordCount", { n: current.wordIds.length })}
           </p>
           <button
             onClick={() => start(current)}
             className="mt-3 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-700"
           >
-            ابدأ الـcheckpoint ←
+            {t("path.startCheckpoint")} ←
           </button>
         </section>
       )}
@@ -288,12 +291,12 @@ export default function PathPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xl font-bold">
-                    {lvl.level} · {LEVEL_LABEL[lvl.level]}
+                    {lvl.level} · {t(LEVEL_LABEL_KEY[lvl.level] ?? "level.A1")}
                   </h2>
                   <p className="mt-1 flex flex-wrap gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{lvl.wordCount} كلمة</span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{lvl.stageCount} مرحلة</span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{lvl.units.length} وحدات</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{t("path.wordCount", { n: lvl.wordCount })}</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{t("path.stageCount", { n: lvl.stageCount })}</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{t("path.unitCount", { n: lvl.units.length })}</span>
                   </p>
                 </div>
                 <span
@@ -305,7 +308,7 @@ export default function PathPage() {
                         : "bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                   }`}
                 >
-                  {p.done ? "خلصت" : p.unlocked ? `${p.pct}%` : "🔒 مقفول"}
+                  {p.done ? t("path.done") : p.unlocked ? `${p.pct}%` : `🔒 ${t("path.locked")}`}
                 </span>
               </div>
 
@@ -335,7 +338,7 @@ export default function PathPage() {
                         }`}
                       >
                         <span className="font-semibold">
-                          {unit.icon} {unit.labelAr}
+                          {unit.icon} {lang === "en" ? unit.labelEn : unit.labelAr}
                         </span>
                         <span
                           className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
@@ -353,9 +356,9 @@ export default function PathPage() {
                           {rec ? (
                             <span className="tabular-nums">{rec.score}%</span>
                           ) : st === "open" ? (
-                            <span>ابدأ</span>
+                            <span>{t("path.start")}</span>
                           ) : (
-                            <span>مقفول</span>
+                            <span>{t("path.locked")}</span>
                           )}
                         </span>
                       </button>
@@ -372,10 +375,10 @@ export default function PathPage() {
                     >
                       <div className="flex items-center justify-between">
                         <p className="font-semibold">
-                          {unit.icon} {unit.labelAr}
+                          {unit.icon} {lang === "en" ? unit.labelEn : unit.labelAr}
                         </p>
                         <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {unitStates.filter((s) => s === "passed").length}/{unit.stages.length} مراحل
+                          {t("path.stagesCount", { done: unitStates.filter((s) => s === "passed").length, total: unit.stages.length })}
                         </span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-2">
