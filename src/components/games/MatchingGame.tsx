@@ -5,7 +5,8 @@ import { speak } from "@/lib/speech";
 import { useProgress } from "@/hooks/useProgress";
 import { useT } from "@/hooks/useT";
 import { GameFrame, GameResult } from "./GameFrame";
-import { playableWords, sample, shuffle } from "./util";
+import { sample, shuffle } from "./util";
+import { gamePool, type GamePoolInput } from "@/lib/gamePool";
 
 interface Tile {
   key: string;
@@ -16,8 +17,8 @@ interface Tile {
 
 const PAIRS = 6;
 
-function makeTiles(): Tile[] {
-  const words = sample(playableWords(), PAIRS);
+function makeTiles(input: GamePoolInput = {}): Tile[] {
+  const words = sample(gamePool(input).words, PAIRS);
   const tiles: Tile[] = words.flatMap((w) => [
     { key: `${w.id}-en`, wordId: w.id, text: w.english, type: "en" as const },
     { key: `${w.id}-ar`, wordId: w.id, text: w.arabic, type: "ar" as const },
@@ -27,16 +28,17 @@ function makeTiles(): Tile[] {
 
 export function MatchingGame({ onExit }: { onExit: () => void }) {
   const { t } = useT();
-  const { games, settings, recordGame } = useProgress();
+  const { games, settings, progress, recordGame, rate: rateWord } = useProgress();
   const rate = settings?.voiceRate ?? 0.95;
 
-  const [tiles, setTiles] = useState<Tile[]>(makeTiles);
+  const [tiles, setTiles] = useState<Tile[]>(() => makeTiles({ progress, pathDone: settings?.pathDone }));
   const [selected, setSelected] = useState<number[]>([]);
   const [matched, setMatched] = useState<string[]>([]);
   const [flawed, setFlawed] = useState(0);
   const [moves, setMoves] = useState(0);
   const [locked, setLocked] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [missedIds, setMissedIds] = useState<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -52,6 +54,7 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
     setMoves(0);
     setLocked(false);
     setFinished(false);
+    setMissedIds([]);
   }
 
   function onTile(i: number) {
@@ -81,6 +84,11 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
         setLocked(true);
         const flawedNow = flawed + 1;
         setFlawed(flawedNow);
+        // الكلمتين اللي اتبلخبطوا بيدخلوا المراجعة كضعيف.
+        for (const id of [tiles[a].wordId, tiles[b].wordId]) {
+          setMissedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+          if (!missedIds.includes(id)) rateWord(id, "again");
+        }
         timer.current = setTimeout(() => {
           setSelected([]);
           setLocked(false);
@@ -92,7 +100,18 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
   if (finished) {
     return (
       <GameFrame icon="🧠" title={t("game.matching")} onExit={onExit}>
-        <GameResult score={score} total={PAIRS} best={best} onReplay={reset} onExit={onExit} />
+        <GameResult
+          score={score}
+          total={PAIRS}
+          best={best}
+          onReplay={reset}
+          onExit={onExit}
+          missed={missedIds.map((id) => {
+            const en = tiles.find((t) => t.wordId === id && t.type === "en")?.text ?? id;
+            const ar = tiles.find((t) => t.wordId === id && t.type === "ar")?.text ?? "";
+            return { en, ar };
+          })}
+        />
       </GameFrame>
     );
   }

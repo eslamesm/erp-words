@@ -28,6 +28,16 @@ body {
   font-family: var(--font-arabic), system-ui, -apple-system, sans-serif;
 }
 
+/* صفحة المساعد: المحتوى بيملا المساحة كلها من غير هوامش ولا فوتر (الفوتر بيفضل في باقي الصفحات) */
+body:has(.chat-screen) main {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+body:has(.chat-screen) footer {
+  display: none;
+}
+
 /* إخفاء شريط التمرير الأفقي في التنقل */
 .no-scrollbar {
   scrollbar-width: none;

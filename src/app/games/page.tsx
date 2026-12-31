@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useProgress } from "@/hooks/useProgress";
 import { useT } from "@/hooks/useT";
@@ -9,6 +9,7 @@ import { MatchingGame } from "@/components/games/MatchingGame";
 import { WordBuilder } from "@/components/games/WordBuilder";
 import { SentenceBuilder } from "@/components/games/SentenceBuilder";
 import { ConversationBuilder } from "@/components/games/ConversationBuilder";
+import { gamePool } from "@/lib/gamePool";
 
 type GameId =
   | "word-challenge"
@@ -17,18 +18,26 @@ type GameId =
   | "sentence-builder"
   | "conversation-builder";
 
-const GAMES: { id: GameId; icon: string; titleKey: string; descKey: string }[] = [
-  { id: "word-challenge", icon: "⚡", titleKey: "game.wordChallenge", descKey: "game.wordChallengeDesc" },
-  { id: "matching", icon: "🧠", titleKey: "game.matching", descKey: "game.matchingDesc" },
-  { id: "word-builder", icon: "🔤", titleKey: "game.wordBuilder", descKey: "game.wordBuilderDesc" },
-  { id: "sentence-builder", icon: "🧩", titleKey: "game.sentenceBuilder", descKey: "game.sentenceBuilderDesc" },
-  { id: "conversation-builder", icon: "💬", titleKey: "game.conversationBuilder", descKey: "game.conversationBuilderDesc" },
+// كل لعبة مربوطة بمهارة معيّنة عشان يبقى واضح بتدرّب إيه، مش لعبة وخلاص.
+const GAMES: {
+  id: GameId;
+  icon: string;
+  titleKey: string;
+  descKey: string;
+  skill: string;
+}[] = [
+  { id: "word-challenge", icon: "⚡", titleKey: "game.wordChallenge", descKey: "game.wordChallengeDesc", skill: "تعرّف على المعنى" },
+  { id: "matching", icon: "🧠", titleKey: "game.matching", descKey: "game.matchingDesc", skill: "ربط الكلمة بمعناها" },
+  { id: "word-builder", icon: "🔤", titleKey: "game.wordBuilder", descKey: "game.wordBuilderDesc", skill: "تهجئة" },
+  { id: "sentence-builder", icon: "🧩", titleKey: "game.sentenceBuilder", descKey: "game.sentenceBuilderDesc", skill: "بناء جملة" },
+  { id: "conversation-builder", icon: "💬", titleKey: "game.conversationBuilder", descKey: "game.conversationBuilderDesc", skill: "ترتيب حوار" },
 ];
 
 export default function GamesPage() {
   const { t } = useT();
-  const { games } = useProgress();
+  const { games, progress, settings } = useProgress();
   const [active, setActive] = useState<GameId | null>(null);
+  const pool = useMemo(() => gamePool({ progress, pathDone: settings?.pathDone }), [progress, settings?.pathDone]);
 
   if (active === "word-challenge") return <WordChallenge onExit={() => setActive(null)} />;
   if (active === "matching") return <MatchingGame onExit={() => setActive(null)} />;
@@ -43,6 +52,18 @@ export default function GamesPage() {
         <p className="mt-2 text-slate-600 dark:text-slate-300">{t("game.hubDesc")}</p>
       </div>
 
+      {pool.unitLabel && (
+        <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40">
+          <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">هتلعب على كلمات درسك الحالي</p>
+          <p className="mt-1 font-bold text-emerald-900 dark:text-emerald-200">
+            {pool.unitLabel} · {pool.stageLabel}
+          </p>
+          <p className="mt-1 text-xs text-emerald-800/80 dark:text-emerald-300/80">
+            {pool.words.length} كلمة من المنهج، وأولها كلمات درسك، وبعدها الكلمات الضعيفة.
+          </p>
+        </section>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {GAMES.map((g) => {
           const rec = games[g.id];
@@ -52,7 +73,12 @@ export default function GamesPage() {
               onClick={() => setActive(g.id)}
               className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-5 text-start shadow-sm transition-transform hover:scale-[1.01] hover:border-emerald-400 dark:border-slate-800 dark:bg-slate-900"
             >
-              <div className="text-3xl">{g.icon}</div>
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-3xl">{g.icon}</div>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  {g.skill}
+                </span>
+              </div>
               <div className="text-lg font-bold">{t(g.titleKey)}</div>
               <div className="text-sm text-slate-500 dark:text-slate-400">{t(g.descKey)}</div>
               <div className="mt-1 flex items-center gap-3 text-xs font-semibold">
@@ -72,6 +98,16 @@ export default function GamesPage() {
           More practice · تسمع وتكتب، واختبار سريع
         </p>
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Link
+            href="/write"
+            className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-5 text-start shadow-sm transition-transform hover:scale-[1.01] hover:border-emerald-400 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="text-3xl">✍️</div>
+            <div className="text-lg font-bold">تدريب الكتابة</div>
+            <div className="text-sm text-slate-500 dark:text-slate-400">
+              اكتب المصطلح بنفسك — كتابة مش اختيار من متعدد
+            </div>
+          </Link>
           <Link
             href="/dictation"
             className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-5 text-start shadow-sm transition-transform hover:scale-[1.01] hover:border-emerald-400 dark:border-slate-800 dark:bg-slate-900"

@@ -86,6 +86,7 @@ const ar: Dict = {
   "nav.vocabulary": "الكلمات والمصطلحات",
   "nav.paths": "المسارات المهنية",
   "nav.games": "الألعاب والتحديات",
+  "nav.write": "تدريب الكتابة",
   "nav.assistant": "المساعد الذكي",
   "nav.achievements": "الإنجازات",
 
@@ -734,6 +735,8 @@ const ar: Dict = {
   "set.welcomeSplash": "رسالة البداية",
   "set.welcomeSplashDesc": "إظهار رسالة تحفيزية (حديث أو قول مأثور) عند فتح التطبيق.",
   "set.aiTitle": "🤖 المساعد الذكي (ذكاء اصطناعي)",
+  "assistant.fellBack": "⚠️ مش قادر أوصل للمزوّد دلوقتي — جاوبت من المحرك المحلي:",
+  "set.aiFallbackHint": "من غير مفتاح، المساعد بيشتغل بالمحرك المحلي. ولو المفتاح خلص أو تعدّى الحد المسموح (429) بيرجع للمحرك المحلي تلقائيًا.",
   "set.aiDesc": "فعّل مساعدًا ذكيًا حقيقيًا عبر مزوّد متوافق مع OpenAI. يبقى المفتاح على هذا الجهاز فقط ولا يُزامَن سحابيًا.",
   "set.aiBaseUrl": "عنوان الـ API (Base URL)",
   "set.aiModel": "الموديل (Model)",
@@ -1018,6 +1021,7 @@ const en: Dict = {
   "nav.vocabulary": "Vocabulary & Terms",
   "nav.paths": "Career Paths",
   "nav.games": "Games & Challenges",
+  "nav.write": "Writing practice",
   "nav.assistant": "AI Assistant",
   "nav.achievements": "Achievements",
 
@@ -1662,6 +1666,8 @@ const en: Dict = {
   "set.welcomeSplash": "Welcome message",
   "set.welcomeSplashDesc": "Show a motivational message (hadith or saying) when you open the app.",
   "set.aiTitle": "🤖 AI Assistant",
+  "assistant.fellBack": "⚠️ Could not reach the provider — answered from the local engine:",
+  "set.aiFallbackHint": "Without a key the assistant runs on the local engine. If the key runs out or hits its limit (429) it falls back to the local engine automatically.",
   "set.aiDesc": "Enable a real AI assistant via an OpenAI-compatible provider. The key stays only on this device and is never synced to the cloud.",
   "set.aiBaseUrl": "API Base URL",
   "set.aiModel": "Model",

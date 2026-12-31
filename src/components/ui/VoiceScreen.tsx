@@ -18,7 +18,7 @@ export function VoiceScreen({ state, onCancel }: { state: VoiceState; onCancel: 
   const showWave = state === "listening" || state === "speaking";
 
   return (
-    <div className="erp-app erp-app--embed">
+    <div className="erp-app erp-app--embed chat-screen flex min-h-0 flex-1 flex-col">
       <header className="topbar" style={{ padding: 16 }}>
         <span className="logo logo--compact" dir="ltr" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <LogoMark size={36} />

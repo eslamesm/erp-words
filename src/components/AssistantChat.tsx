@@ -17,6 +17,8 @@ import {
   type AiErrorCode,
 } from "@/lib/ai";
 import { getPath, getRole, roleLabel } from "@/lib/assistantRole";
+import { takeAssistantSeed } from "@/lib/assistantSeed";
+import { coachReply, coachSystemPrompt, type CoachContext } from "@/lib/writingCoach";
 import { buildKnowledgeBlock, careerPathById, retrieve } from "@/lib/assistantKnowledge";
 import { speak, stop as stopSpeech } from "@/lib/speech";
 import type { Rating } from "@/types";
@@ -134,6 +136,8 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
   const [rated, setRated] = useState<Record<string, boolean>>({});
   const inputRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<Recognizer | null>(null);
+  // سياق الغلطة اللي جاي من تدريب الكتابة — بيستخدم في أول رد بس.
+  const coachRef = useRef<CoachContext | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -142,6 +146,16 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       setVoice("idle");
     }, 0);
     return () => clearTimeout(id);
+  }, []);
+
+  // سؤال جاهز جاي من شاشة تانية (زي «اشرحلي الغلط» في تدريب الكتابة) — بيتبعت لوحده.
+  useEffect(() => {
+    const seed = takeAssistantSeed();
+    if (!seed) return;
+    if (seed.ctx) coachRef.current = seed.ctx;
+    const id = setTimeout(() => send(seed.q), 250);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const micLang: "en" | "ar" = micLangOverride ?? (lang === "ar" ? "ar" : "en");
@@ -242,9 +256,14 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
     setVoiceOpen(false);
   }
 
-  function buildHistory(userText: string): AiChatMessage[] {
+  function buildHistory(userText: string, coach?: CoachContext | null): AiChatMessage[] {
+    const base = buildSystemPrompt(userText, {
+      lang,
+      level: profile?.level ?? "A2",
+      native: profile?.nativeLanguage ?? "العربية",
+    });
     return [
-      { role: "system", content: buildSystemPrompt(userText, { lang, level: profile?.level ?? "A2", native: profile?.nativeLanguage ?? "العربية" }) },
+      { role: "system", content: coach ? `${base}\n\n${coachSystemPrompt(coach)}` : base },
       ...state.messages
         .filter((m) => !m.error && m.content.trim())
         .slice(-8)
@@ -254,6 +273,15 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
   }
 
   function respondLocal(userText: string) {
+    // لو فيه سياق غلطة، الرد بيبقى تصحيح موجّه مش بطاقة كلمة.
+    const coach = coachRef.current;
+    if (coach) {
+      coachRef.current = null;
+      push(newMessage("assistant", coachReply(coach)));
+      setBusy(false);
+      setVoice("idle");
+      return;
+    }
     const r = assistantRespond(userText, { pathId: getPath() ?? undefined });
     push(newMessage("assistant", r.text, { wordIds: r.wordIds, chips: r.chips, options: r.options }));
     setBusy(false);
@@ -269,7 +297,9 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       return;
     }
 
-    const history = buildHistory(userText);
+    const coach = coachRef.current;
+    const history = buildHistory(userText, coach);
+    if (coach) coachRef.current = null;
     const placeholder = newMessage("assistant", "");
     push(placeholder);
     setStreamingId(placeholder.id);
@@ -286,6 +316,18 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       setStreamingId(null);
       const code: AiErrorCode = e instanceof AiError ? e.code : "unknown";
       const detail = e instanceof AiError ? e.detail : undefined;
+      // رجوع تلقائي للمحرك المحلي: المستخدم لازم ياخد رد في كل الأحوال،
+      // وبعد الرد بنعرض سبب فشل الاتصال مع إعادة المحاولة.
+      const local = coach
+        ? { text: coachReply(coach) }
+        : assistantRespond(userText, { pathId: getPath() ?? undefined });
+      push(
+        newMessage("assistant", `${t("assistant.fellBack")}\n\n${local.text}`, {
+          wordIds: local.wordIds,
+          chips: local.chips,
+          options: local.options,
+        })
+      );
       push(
         newMessage("assistant", t(aiErrorMessageKey(code)), {
           error: { code, detail, retryText: userText },

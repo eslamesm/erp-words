@@ -69,7 +69,7 @@ export function ChatScreen(props: ChatScreenProps) {
   const badge = aiReady ? t("assist.aiBadge") : t("assist.offlineBadge");
 
   return (
-    <div className={`erp-app erp-app--embed ${variant === "widget" ? "flex h-full min-h-0 flex-col" : ""}`}>
+    <div className={`erp-app erp-app--embed ${variant === "widget" ? "flex h-full min-h-0 flex-col" : "chat-screen flex min-h-0 flex-1 flex-col"}`}>
       {/* الرأس */}
       {variant === "widget" ? (
         <div className="flex items-center justify-between">
@@ -105,7 +105,7 @@ export function ChatScreen(props: ChatScreenProps) {
       )}
 
       {/* الجسم */}
-      <div className={`chat__body ${variant === "widget" ? "flex-1 min-h-0" : "chat__body--embed"}`} role="log" aria-live="polite">
+      <div className="chat__body flex-1 min-h-0" role="log" aria-live="polite">
         {messages.length === 0 && (
           <>
             <div className="row-ai">

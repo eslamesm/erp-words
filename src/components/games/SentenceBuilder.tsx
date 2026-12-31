@@ -5,7 +5,8 @@ import { speak } from "@/lib/speech";
 import { useProgress } from "@/hooks/useProgress";
 import { useT } from "@/hooks/useT";
 import { GameFrame, GameResult } from "./GameFrame";
-import { playableWords, sample, shuffle } from "./util";
+import { sample, shuffle } from "./util";
+import { gamePool, type GamePoolInput } from "@/lib/gamePool";
 
 interface Round {
   answer: string;
@@ -19,8 +20,8 @@ function splitTokens(sentence: string): string[] {
   return sentence.trim().split(/\s+/);
 }
 
-function makeRound(): Round[] {
-  const pool = playableWords().filter(
+function makeRound(input: GamePoolInput = {}): Round[] {
+  const pool = gamePool(input).words.filter(
     (w) => w.examples[0] && w.examplesAr?.[0] && splitTokens(w.examples[0]).length >= 3
   );
   return sample(pool, ROUND).map((w) => {
@@ -31,10 +32,10 @@ function makeRound(): Round[] {
 
 export function SentenceBuilder({ onExit }: { onExit: () => void }) {
   const { t } = useT();
-  const { games, settings, recordGame } = useProgress();
+  const { games, settings, progress, recordGame } = useProgress();
   const rate = settings?.voiceRate ?? 0.95;
 
-  const [round, setRound] = useState<Round[]>(makeRound);
+  const [round, setRound] = useState<Round[]>(() => makeRound({ progress, pathDone: settings?.pathDone }));
   const [idx, setIdx] = useState(0);
   const [chosen, setChosen] = useState<number[]>([]);
   const [score, setScore] = useState(0);

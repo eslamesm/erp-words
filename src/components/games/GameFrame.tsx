@@ -40,12 +40,15 @@ export function GameResult({
   best,
   onReplay,
   onExit,
+  missed = [],
 }: {
   score: number;
   total: number;
   best: number;
   onReplay: () => void;
   onExit: () => void;
+  /** الكلمات اللي غلط فيها — بتتعرض للمراجعة وبتتحوّل لتمارين لاحقة. */
+  missed?: { en: string; ar: string }[];
 }) {
   const { t } = useT();
   const perfect = total > 0 && score >= total;
@@ -59,6 +62,22 @@ export function GameResult({
       <div className="mt-1 text-sm text-amber-600 dark:text-amber-400">
         {t("game.best", { n: best })}
       </div>
+      {missed.length > 0 && (
+        <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-start dark:border-rose-900 dark:bg-rose-950/40">
+          <p className="text-xs font-bold text-rose-700 dark:text-rose-300">
+            راجع اللي غلطت فيه ({missed.length}) — دخلوا مراجعتك
+          </p>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {missed.map((m) => (
+              <li key={m.en} className="flex items-center justify-between gap-3">
+                <span dir="ltr" className="font-semibold">{m.en}</span>
+                <span className="text-slate-600 dark:text-slate-300">{m.ar}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <button
           onClick={onReplay}

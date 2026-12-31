@@ -123,6 +123,13 @@ export default function PathPage() {
           </p>
         </div>
 
+        <a
+          href="/write"
+          className="block rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-bold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+        >
+          ✍️ اكتب اللي اتعلمته — تدريب كتابة على كلمات الدرس
+        </a>
+
         <div className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs text-slate-400">
             {cardIndex + 1} من {stageWords.length}

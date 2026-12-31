@@ -24,6 +24,13 @@ interface AiPreset {
 
 const PRESETS: AiPreset[] = [
   {
+    id: "gemini",
+    label: "Google AI Studio · Free",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-2.5-flash",
+    keysUrl: "https://aistudio.google.com/apikey",
+  },
+  {
     id: "groq",
     label: "Groq · Free",
     baseUrl: "https://api.groq.com/openai/v1",
@@ -105,6 +112,9 @@ export function AssistantSettings() {
     <section className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900">
       <h2 className="font-bold">{t("set.aiTitle")}</h2>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("set.aiDesc")}</p>
+      <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-6 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+        {t("set.aiFallbackHint")}
+      </p>
 
       <div className="mt-4">
         <div className="text-sm font-medium">{t("set.aiProvider")}</div>
