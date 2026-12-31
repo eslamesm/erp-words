@@ -127,13 +127,14 @@
 .nav__item[aria-current="page"] { color: var(--blue); font-weight: 700; }
 
 /* ---------- Chat ---------- */
-.chat { height: 100dvh; padding-bottom: 0; }
+/* صفحة المساعد بتملا المساحة بين الشريط العلوي والتنقّل السفلي: الرأس ثابت فوق،
+   الرسايل بتتمرّر في النص، ومربع الكتابة ملزوق تحت. */
+.chat-screen { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
 .chat__head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--card); }
 .chat__head .title { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
 .chat__head .title b { color: var(--navy); }
 .chat__head .title small { color: var(--muted); }
 .chat__body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.chat__body--embed { flex: none; max-height: 58vh; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
 .msg { max-width: 82%; padding: 12px 14px; border-radius: 18px; line-height: 1.7; font-size: .95rem; white-space: pre-wrap; }
 .msg time { display: block; font-size: .68rem; color: var(--muted); margin-top: 4px; }
 .msg--user { align-self: flex-start; background: var(--tint-2); border-end-start-radius: 4px; }
