@@ -191,8 +191,16 @@ describe("migrateRetiredModel", () => {
   it("بيسيب الموديل السليم زي ما هو ومش بيلمس مزوّد مش معروف", () => {
     const google = "https://generativelanguage.googleapis.com/v1beta/openai";
     expect(migrateRetiredModel(google, "gemini-4-hydrogen")).toBe("gemini-4-hydrogen");
-    expect(migrateRetiredModel("https://api.openai.com/v1", "gpt-4o-mini")).toBe("gpt-4o-mini");
+    expect(migrateRetiredModel("https://api.openai.com/v1", "gpt-6.2-sol")).toBe("gpt-6.2-sol");
     expect(migrateRetiredModel("http://localhost:11434/v1", "llama3.1")).toBe("llama3.1");
+  });
+
+  it("OpenAI: الموديلات القديمة بتتحوّل لأرخص موديل حالي", () => {
+    const openai = "https://api.openai.com/v1";
+    expect(migrateRetiredModel(openai, "gpt-4o-mini")).toBe("gpt-6-luna");
+    expect(migrateRetiredModel(openai, "gpt-3.5-turbo")).toBe("gpt-6-luna");
+    expect(migrateRetiredModel(openai, "")).toBe("gpt-6-luna");
+    expect(migrateRetiredModel(openai, "gpt-6.3-astra")).toBe("gpt-6.3-astra");
   });
 
   it("موديل فاضي على مزوّد معروف بياخد البديل", () => {
