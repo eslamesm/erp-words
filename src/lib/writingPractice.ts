@@ -1,6 +1,7 @@
 // تدريب الكتابة: المستخدم بيكتب الإنجليزي بنفسه، والتصحيح محلي بالكامل (بدون أي خدمة خارجية).
 // التمارين بتتولّد من كلمات درس المستخدم الحالي في المسار، وبتغذّي المراجعة المتباعدة.
 import { WORDS } from "@/data/words";
+import { applyGrammarFixes, type GrammarFix } from "@/lib/grammarCheck";
 import { gamePool, type GamePoolInput } from "@/lib/gamePool";
 import type { Word } from "@/types";
 
@@ -296,6 +297,12 @@ export interface FreeWritingReview {
   wordsUsed: string[];
   wordsMissing: string[];
   issues: FreeWritingIssue[];
+  /** أخطاء القواعد والتركيب اللي اتلقطت، كل واحد بتصحيحه وسببه. */
+  grammarFixes: GrammarFix[];
+  /** عدد أخطاء القواعد — بيفرق بين «تعديل بسيط» و«فيها أخطاء». */
+  grammarCount: number;
+  /** الكتابة بعد تصحيح أخطاء القواعد. */
+  corrected: string;
 }
 
 /** يبني تمرين كتابة حرة موجّهة من كلمات درس المستخدم. */
@@ -331,7 +338,11 @@ export function reviewFreeWriting(text: string, prompt: FreeWritingPrompt): Free
     else wordsMissing.push(t.wordId);
   }
 
+  // أخطاء القواعد الأول — هي اللي بتوقّف المعنى، والتصحيح الشكلي بعدها.
+  const { corrected, fixes: grammarFixes } = applyGrammarFixes(raw);
+
   const issues: FreeWritingIssue[] = [];
+  for (const f of grammarFixes) issues.push({ type: f.type, message: f.message });
   if (!raw) {
     issues.push({ type: "empty", message: "مفيش كتابة — اكتب جملة واحدة على الأقل." });
   } else {
@@ -371,5 +382,8 @@ export function reviewFreeWriting(text: string, prompt: FreeWritingPrompt): Free
     wordsUsed,
     wordsMissing,
     issues,
+    grammarFixes,
+    grammarCount: grammarFixes.length,
+    corrected,
   };
 }
