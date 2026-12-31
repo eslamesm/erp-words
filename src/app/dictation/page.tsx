@@ -19,13 +19,13 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export default function DictationPage() {
-  const { settings, recordDictation, dailyToday } = useProgress();
+  const { settings, recordDictation, dailyToday, rate } = useProgress();
   const [screen, setScreen] = useState<"config" | "playing">("config");
   const [mode, setMode] = useState<Mode>("words");
   const [module, setModule] = useState<ModuleId | "all">("all");
   const [count, setCount] = useState(10);
   const [items, setItems] = useState<DictationItem[]>([]);
-  const [last, setLast] = useState<{ correct: number; total: number } | null>(null);
+  const [last, setLast] = useState<{ correct: number; total: number; missed?: string[] } | null>(null);
 
   function start() {
     const filtered = WORDS.filter((w) => module === "all" || w.module === module);
@@ -64,6 +64,11 @@ export default function DictationPage() {
           onFinish={(r) => {
             setLast(r);
             recordDictation(r.correct, r.total);
+            // اللي غلط فيه يدخل مراجعة بكرة: نعلّمه «نسيته» في نظام التكرار المتباعد.
+            for (const id of r.missed ?? []) {
+              const wordId = id.includes("-") && !WORDS.some((w) => w.id === id) ? id.replace(/-\d+$/, "") : id;
+              if (WORDS.some((w) => w.id === wordId)) rate(wordId, "again");
+            }
             setScreen("config");
           }}
         />
@@ -72,6 +77,11 @@ export default function DictationPage() {
           {last && (
             <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-4 text-center font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
               آخر نتيجة: {last.correct} من {last.total} ✓
+              {last.missed && last.missed.length > 0 && (
+                <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
+                  {last.missed.length} دخلوا مراجعة بكرة
+                </span>
+              )}
             </div>
           )}
 
