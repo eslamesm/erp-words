@@ -86,6 +86,7 @@ const ar: Dict = {
   "nav.vocabulary": "الكلمات والمصطلحات",
   "nav.paths": "المسارات المهنية",
   "nav.games": "الألعاب والتحديات",
+  "nav.write": "تدريب الكتابة",
   "nav.assistant": "المساعد الذكي",
   "nav.achievements": "الإنجازات",
 
@@ -1020,6 +1021,7 @@ const en: Dict = {
   "nav.vocabulary": "Vocabulary & Terms",
   "nav.paths": "Career Paths",
   "nav.games": "Games & Challenges",
+  "nav.write": "Writing practice",
   "nav.assistant": "AI Assistant",
   "nav.achievements": "Achievements",
 
