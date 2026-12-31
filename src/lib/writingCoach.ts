@@ -57,6 +57,14 @@ const ISSUE_RULES: Record<string, string> = {
   repeat: "الكلمة بتتكرر مرة واحدة بس — لو اتكررت ورا بعضها احذف واحدة.",
   spacing: "بين كل كلمتين مسافة واحدة.",
   empty: "اكتب جملة واحدة على الأقل.",
+  // أخطاء القواعد (grammarCheck.ts)
+  "be-base-verb": "الفعل في المضارع البسيط بييجي من غير am/is/are — «I work» مش «I am work».",
+  "third-person-dont": "مع he/she/it بنقول doesn't، مش don't.",
+  "third-person-s": "مع he/she/it الفعل في المضارع بياخد s (knows, works, goes).",
+  "missing-be": "الجملة اللي فيها صفة محتاجة فعل be: «the system is good».",
+  "missing-article": "الاسم المفرد المعدود محتاج أداة: a/an، أو the لو المقصود معروف.",
+  "plural-after-number": "بعد الأرقام وكلمات الكمية الاسم بيبقى جمع (invoices, reports).",
+  "past-tense": "لو الحدث حصل في وقت ماضي (yesterday, last week, ago) الفعل يبقى ماضي.",
 };
 
 const ISSUE_EXAMPLES: Record<string, string> = {
@@ -69,6 +77,13 @@ const ISSUE_EXAMPLES: Record<string, string> = {
   repeat: "The report is ready.",
   spacing: "Post the entry now.",
   empty: "The report is ready.",
+  "be-base-verb": "I work in the support team.",
+  "third-person-dont": "He doesn't know the system.",
+  "third-person-s": "She checks the report every day.",
+  "missing-be": "The system is ready.",
+  "missing-article": "I made an invoice for the customer.",
+  "plural-after-number": "I sent three invoices yesterday.",
+  "past-tense": "I posted the invoice yesterday.",
 };
 
 function termRule(ctx: CoachContext): string {
