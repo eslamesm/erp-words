@@ -20,6 +20,13 @@ describe("مجموعة كلمات الألعاب", () => {
     expect(gamePool({ limit: 3 }).words).toHaveLength(3);
   });
 
+  it("بيفضل في مستوى المستخدم", () => {
+    const { words } = gamePool({ limit: 30 });
+    const levels = new Set(words.map((w) => w.level));
+    expect(levels.has("A1")).toBe(true);
+    expect(levels.size).toBeLessThanOrEqual(2);
+  });
+
   it("الكلمات الضعيفة بتيجي قبل العشوائي", () => {
     const weakWord = "invoice";
     const { words } = gamePool({
