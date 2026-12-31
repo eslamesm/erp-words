@@ -15,11 +15,12 @@ export interface PronunciationResult {
   score: number; // 0..100
   passed: boolean;
   words: WordScore[];
+  hardMismatches?: number;
 }
 
 export const DEFAULT_THRESHOLD = 80;
 
-function normalizeWord(w: string): string {
+export function normalizeWord(w: string): string {
   return w.toLowerCase().replace(/[^a-z0-9']/g, "");
 }
 
@@ -142,6 +143,25 @@ function statusFor(score: number): WordStatus {
   return "bad";
 }
 
+
+// أصوات إنجليزية مش موجودة في العربي: لو المتعرّف شالها، النتيجة متبقاش «ممتاز».
+// الهدف إن «invoice» تتقال «inboice» تتحسب غلط، مش 86% نطق ممتاز.
+const ARABIC_HARD_SOUNDS: { pattern: RegExp; sound: string }[] = [
+  { pattern: /th/, sound: "th" },
+  { pattern: /v/, sound: "v" },
+  { pattern: /p/, sound: "p" },
+];
+
+export function phonemeCap(expected: string, heard: string): number {
+  const exp = normalizeWord(expected);
+  const hrd = normalizeWord(heard);
+  if (!exp || !hrd) return 1;
+  for (const { pattern, sound } of ARABIC_HARD_SOUNDS) {
+    if (pattern.test(exp) && !hrd.includes(sound)) return 0.6;
+  }
+  return 1;
+}
+
 // يقيّم نطق النص المنطوق مقابل النص المتوقّع.
 export function scorePronunciation(
   expectedText: string,
@@ -155,10 +175,16 @@ export function scorePronunciation(
   }
   const { pairs } = align(expected, heard);
   const words: WordScore[] = pairs.map(({ exp, heard: h }) => {
-    const score = h === null ? 0 : wordSimilarity(exp, h);
+    const base = h === null ? 0 : wordSimilarity(exp, h);
+    const score = h === null ? 0 : Math.min(base, phonemeCap(exp, h));
     return { expected: exp, heard: h, score, status: statusFor(score) };
   });
   const total = words.reduce((acc, w) => acc + w.score, 0) / words.length;
-  const score = Math.round(total * 100);
-  return { score, passed: score >= threshold, words };
+  // خصم على كل صوت صعب (th/v/p) اتشال: كلمة واحدة مش كفاية تخسّف الجملة كلها،
+  // لكن لازم تمنع «نطق ممتاز» على جملة فيها صوت غلط.
+  const hardMismatches = words.filter(
+    (w) => w.heard !== null && phonemeCap(w.expected, w.heard) < 1
+  ).length;
+  const score = Math.max(0, Math.round(total * 100) - hardMismatches * 15);
+  return { score, passed: score >= threshold, words, hardMismatches };
 }
