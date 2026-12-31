@@ -15,6 +15,40 @@ const RETIRED_GROQ_MODELS = new Set([
   "llama-3.1-8b-instant",
 ]);
 
+// موديلات اتقفلت عند المزوّد (أو مش موجودة في الطبقة المجانية) — بنرحّلها تلقائيًا
+// لموديل شغال بدل ما المستخدم يشوف 404 كل مرة.
+const RETIRED_MODELS: { host: RegExp; retired: Set<string>; fallback: string }[] = [
+  {
+    host: /generativelanguage\.googleapis\.com/i,
+    retired: new Set(["gemini", "gemini-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]),
+    fallback: "gemini-helium",
+  },
+  {
+    host: /openrouter\.ai/i,
+    retired: new Set(["meta-llama/llama-3.3-70b-instruct:free", "meta-llama/llama-3.1-8b-instruct:free"]),
+    fallback: "google/gemma-4-31b-it:free",
+  },
+  {
+    host: /api\.openai\.com/i,
+    retired: new Set(["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-4", "gpt-3.5-turbo", "gpt-4.1-mini", "gpt-4.1"]),
+    fallback: "gpt-6-luna",
+  },
+  {
+    host: /groq\.com/i,
+    retired: RETIRED_GROQ_MODELS,
+    fallback: "openai/gpt-oss-120b",
+  },
+];
+
+/** بيرجّع اسم موديل شغال: لو المحفوظ اتقفل عند المزوّد بنستبدله بالبديل الحالي. */
+export function migrateRetiredModel(baseUrl: string, model: string): string {
+  const m = (model || "").trim();
+  const rule = RETIRED_MODELS.find((r) => r.host.test(baseUrl || ""));
+  if (!rule) return m;
+  if (!m || rule.retired.has(m)) return rule.fallback;
+  return m;
+}
+
 // الافتراضي مزوّد بطبقة مجانية (Groq) — يكفي المستخدم إنشاء مفتاح مجاني دون بطاقة.
 // بدون مفتاح يعمل المساعد المحلي تلقائيًا.
 export const DEFAULT_AI: AiConfig = {
@@ -105,10 +139,7 @@ export function readAiConfig(): AiConfig {
     if (!raw) return DEFAULT_AI;
     const parsed = JSON.parse(raw) as Partial<AiConfig>;
     const baseUrl = parsed.baseUrl?.trim() || DEFAULT_AI.baseUrl;
-    let model = parsed.model?.trim() || DEFAULT_AI.model;
-    if (/groq\.com/i.test(baseUrl) && RETIRED_GROQ_MODELS.has(model)) {
-      model = DEFAULT_AI.model;
-    }
+    const model = migrateRetiredModel(baseUrl, parsed.model?.trim() || DEFAULT_AI.model);
     return {
       baseUrl,
       apiKey: parsed.apiKey?.trim() || "",

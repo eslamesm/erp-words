@@ -12,58 +12,21 @@ import {
   type AiConfig,
   type AiErrorCode,
 } from "@/lib/ai";
+import {
+  AI_PRESETS,
+  isKnownModel,
+  modelsForBaseUrl,
+  presetForBaseUrl,
+  type AiPreset,
+} from "@/lib/aiPresets";
 
-interface AiPreset {
-  id: string;
-  labelKey?: string;
-  label?: string;
-  baseUrl: string;
-  model: string;
-  keysUrl: string;
-}
-
-const PRESETS: AiPreset[] = [
-  {
-    id: "gemini",
-    label: "Google AI Studio · Free",
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    model: "gemini-2.5-flash",
-    keysUrl: "https://aistudio.google.com/apikey",
-  },
-  {
-    id: "groq",
-    label: "Groq · Free",
-    baseUrl: "https://api.groq.com/openai/v1",
-    model: "openai/gpt-oss-120b",
-    keysUrl: "https://console.groq.com/keys",
-  },
-  {
-    id: "openrouter",
-    label: "OpenRouter · Free",
-    baseUrl: "https://openrouter.ai/api/v1",
-    model: "meta-llama/llama-3.3-70b-instruct:free",
-    keysUrl: "https://openrouter.ai/keys",
-  },
-  {
-    id: "openai",
-    label: "OpenAI",
-    baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
-    keysUrl: "https://platform.openai.com/api-keys",
-  },
-  {
-    id: "ollama",
-    labelKey: "set.aiOllama",
-    baseUrl: "http://localhost:11434/v1",
-    model: "llama3.1",
-    keysUrl: "https://ollama.com/download",
-  },
-];
+const CUSTOM = "__custom__";
 
 export function AssistantSettings() {
   const { t, lang } = useT();
   const [cfg, setCfg] = useState<AiConfig>(DEFAULT_AI);
   const [saved, setSaved] = useState(false);
+  const [customModel, setCustomModel] = useState(false);
   const [test, setTest] = useState<
     null | "testing" | "ok" | { code: AiErrorCode; detail?: string }
   >(null);
@@ -72,6 +35,11 @@ export function AssistantSettings() {
     const id = setTimeout(() => setCfg(readAiConfig()), 0);
     return () => clearTimeout(id);
   }, []);
+
+  // لما المزوّد يتغيّر، بنرجّع اختيار الموديل للقايمة الجاهزة.
+  useEffect(() => {
+    setCustomModel(false);
+  }, [cfg.baseUrl]);
 
   function save(next: AiConfig) {
     const saved = writeAiConfig(next);
@@ -105,8 +73,20 @@ export function AssistantSettings() {
     "mt-1 w-full rounded-xl border-2 border-slate-300 px-4 py-2.5 outline-none transition-colors focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white";
 
   const keysUrl =
-    PRESETS.find((p) => p.baseUrl.replace(/\/+$/, "") === cfg.baseUrl.replace(/\/+$/, ""))?.keysUrl ??
-    PRESETS[0].keysUrl;
+    presetForBaseUrl(cfg.baseUrl)?.keysUrl ?? AI_PRESETS[0].keysUrl;
+
+  // قايمة موديلات المزوّد المختار: فاضية = اكتب الاسم يدويًا (Ollama أو عنوان مخصص).
+  const modelOptions = modelsForBaseUrl(cfg.baseUrl);
+  const hasList = modelOptions.length > 0;
+  const known = isKnownModel(cfg.baseUrl, cfg.model);
+  const showInput = !hasList || customModel || !known;
+  const selectValue = showInput ? CUSTOM : cfg.model;
+  const picked = modelOptions.find((m) => m.id === cfg.model);
+  const modelHint = !hasList
+    ? t("set.aiModelOllamaHint")
+    : picked && !picked.free
+      ? t("set.aiModelPaidHint")
+      : t("set.aiModelHint");
 
   return (
     <section className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900">
@@ -120,7 +100,7 @@ export function AssistantSettings() {
         <div className="text-sm font-medium">{t("set.aiProvider")}</div>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t("set.aiProviderHint")}</p>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {PRESETS.map((p) => {
+          {AI_PRESETS.map((p) => {
             const active = cfg.baseUrl.replace(/\/+$/, "") === p.baseUrl.replace(/\/+$/, "");
             return (
               <button
@@ -154,17 +134,47 @@ export function AssistantSettings() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium" htmlFor="ai-model">
+          <label
+            className="block text-sm font-medium"
+            htmlFor={showInput ? "ai-model" : "ai-model-select"}
+          >
             {t("set.aiModel")}
           </label>
-          <input
-            id="ai-model"
-            dir="ltr"
-            value={cfg.model}
-            placeholder="openai/gpt-oss-120b"
-            onChange={(e) => setCfg({ ...cfg, model: e.target.value })}
-            className={field}
-          />
+          {hasList && (
+            <select
+              id="ai-model-select"
+              dir="ltr"
+              value={selectValue}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === CUSTOM) {
+                  setCustomModel(true);
+                  return;
+                }
+                setCustomModel(false);
+                setCfg({ ...cfg, model: v });
+              }}
+              className={field}
+            >
+              {modelOptions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {`${m.id} — ${m.free ? t("set.aiModelFree") : t("set.aiModelPaid")}`}
+                </option>
+              ))}
+              <option value={CUSTOM}>{t("set.aiModelCustom")}</option>
+            </select>
+          )}
+          {showInput && (
+            <input
+              id="ai-model"
+              dir="ltr"
+              value={cfg.model}
+              placeholder={hasList ? "model-id" : "llama3.1"}
+              onChange={(e) => setCfg({ ...cfg, model: e.target.value })}
+              className={hasList ? `${field} mt-2` : field}
+            />
+          )}
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{modelHint}</p>
         </div>
         <div>
           <label className="block text-sm font-medium" htmlFor="ai-key">

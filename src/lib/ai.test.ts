@@ -3,6 +3,7 @@ import {
   AiError,
   aiChat,
   classifyStatus,
+  migrateRetiredModel,
   normalizeBaseUrl,
   normalizeModel,
   testConnection,
@@ -173,5 +174,50 @@ describe("testConnection", () => {
       new Response(JSON.stringify({ error: { message: "no credit" } }), { status: 402 })
     );
     await expect(testConnection(CFG)).rejects.toMatchObject({ code: "payment" });
+  });
+});
+
+describe("migrateRetiredModel", () => {
+  it("بيصلّح الموديلات المقفولة عند جوجل وOpenRouter وGroq", () => {
+    const google = "https://generativelanguage.googleapis.com/v1beta/openai";
+    expect(migrateRetiredModel(google, "gemini")).toBe("gemini-helium");
+    expect(migrateRetiredModel(google, "gemini-2.5-flash")).toBe("gemini-helium");
+    expect(migrateRetiredModel(google, "gemini-helium")).toBe("gemini-helium");
+    const or = "https://openrouter.ai/api/v1";
+    expect(migrateRetiredModel(or, "meta-llama/llama-3.3-70b-instruct:free")).toBe("google/gemma-4-31b-it:free");
+    expect(migrateRetiredModel("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile")).toBe("openai/gpt-oss-120b");
+  });
+
+  it("بيسيب الموديل السليم زي ما هو ومش بيلمس مزوّد مش معروف", () => {
+    const google = "https://generativelanguage.googleapis.com/v1beta/openai";
+    expect(migrateRetiredModel(google, "gemini-4-hydrogen")).toBe("gemini-4-hydrogen");
+    expect(migrateRetiredModel("https://api.openai.com/v1", "gpt-6.2-sol")).toBe("gpt-6.2-sol");
+    expect(migrateRetiredModel("http://localhost:11434/v1", "llama3.1")).toBe("llama3.1");
+  });
+
+  it("OpenAI: الموديلات القديمة بتتحوّل لأرخص موديل حالي", () => {
+    const openai = "https://api.openai.com/v1";
+    expect(migrateRetiredModel(openai, "gpt-4o-mini")).toBe("gpt-6-luna");
+    expect(migrateRetiredModel(openai, "gpt-3.5-turbo")).toBe("gpt-6-luna");
+    expect(migrateRetiredModel(openai, "")).toBe("gpt-6-luna");
+    expect(migrateRetiredModel(openai, "gpt-6.3-astra")).toBe("gpt-6.3-astra");
+  });
+
+  it("موديل فاضي على مزوّد معروف بياخد البديل", () => {
+    expect(migrateRetiredModel("https://openrouter.ai/api/v1", "")).toBe("google/gemma-4-31b-it:free");
+  });
+});
+
+describe("عنوان الطلب", () => {
+  it("بيضيف /chat/completions على الـbase URL لجوجل", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse("hi"));
+    await aiChat([{ role: "user", content: "x" }], {
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      apiKey: "k",
+      model: "gemini-helium",
+    });
+    expect(fetchSpy.mock.calls[0][0]).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    );
   });
 });
