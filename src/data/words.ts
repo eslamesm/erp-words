@@ -2,6 +2,7 @@ import type { Word } from "@/types";
 import { devWords } from "./devWords";
 import { screenWords } from "./screenWords";
 import { classifyWord } from "./wordClassification";
+import { overrideLevel } from "./levelOverrides";
 
 // كل مقطع يمثل وحدة (module) من وحدات الـ ERP مع مفرداتها.
 // RAW_WORDS = بيانات خام؛ WORDS = بعد إثرائها بحقول التصنيف (category/subModuleId/status).
@@ -4133,7 +4134,10 @@ const RAW_WORDS: Word[] = [
   ...devWords,
 ];
 
-export const WORDS: Word[] = RAW_WORDS.map(classifyWord);
+export const WORDS: Word[] = RAW_WORDS.map(classifyWord).map((w) => ({
+  ...w,
+  level: overrideLevel(w.id, w.english, w.level),
+}));
 
 export const wordsByModule = (moduleId: string) => WORDS.filter((w) => w.module === moduleId);
 
