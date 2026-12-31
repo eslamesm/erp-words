@@ -135,3 +135,35 @@ describe("isPassed", () => {
     expect(isPassed(80)).toBe(true);
   });
 });
+
+describe("دمج الوحدات الصغيرة في وحدة متنوّعة", () => {
+  const MODS = [
+    ...MODULES,
+    { id: "inventory", labelAr: "المخزون", labelEn: "Inventory", icon: "📦", color: "", kind: "erp", descAr: "", descEn: "" },
+  ] as unknown as ModuleMeta[];
+  const big = ["i1", "i2", "i3", "i4", "i5", "i6", "i7", "i8"].map((id) => word(id, "A1", "inventory"));
+  const tinyPath = buildPath(
+    [word("f1", "A1", "finance"), word("f2", "A1", "finance"), word("s1", "A1", "sales"), ...big],
+    MODS
+  );
+
+  it("بتدمج وحدتين صغيرتين في وحدة واحدة اسمها متنوّعة", () => {
+    const units = tinyPath[0].units;
+    const misc = units.filter((u) => u.labelAr === "متنوّعة");
+    expect(misc).toHaveLength(1);
+    expect(units.map((u) => u.labelAr)).toEqual(["المخزون", "متنوّعة"]);
+  });
+
+  it("بتحافظ على كل الكلمات وترتيبها", () => {
+    const misc = tinyPath[0].units.find((u) => u.labelAr === "متنوّعة");
+    expect(misc?.stages.flatMap((s) => s.wordIds)).toEqual(["f1", "f2", "s1"]);
+    const ids = tinyPath[0].units.flatMap((u) => u.stages.flatMap((s) => s.wordIds));
+    expect(ids.slice().sort()).toEqual([...big.map((w) => w.id), "f1", "f2", "s1"].sort());
+    expect(tinyPath[0].wordCount).toBe(11);
+  });
+
+  it("أرقام المراحل في المسار بتفضل متسلسلة بعد الدمج", () => {
+    const all = flatten(tinyPath);
+    expect(all.map((s) => s.indexInPath)).toEqual(all.map((_, i) => i));
+  });
+});
