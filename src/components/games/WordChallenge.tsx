@@ -30,7 +30,7 @@ function makeRound(input: GamePoolInput = {}): Question[] {
 
 export function WordChallenge({ onExit }: { onExit: () => void }) {
   const { t } = useT();
-  const { games, settings, progress, recordGame } = useProgress();
+  const { games, settings, progress, recordGame, rate: rateWord } = useProgress();
   const rate = settings?.voiceRate ?? 0.95;
 
   const [round, setRound] = useState<Question[]>(() => makeRound({ progress, pathDone: settings?.pathDone }));
@@ -38,6 +38,7 @@ export function WordChallenge({ onExit }: { onExit: () => void }) {
   const [score, setScore] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
+  const [missed, setMissed] = useState<Word[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -51,6 +52,7 @@ export function WordChallenge({ onExit }: { onExit: () => void }) {
     setScore(0);
     setChosen(null);
     setFinished(false);
+    setMissed([]);
   }
 
   function pick(opt: string) {
@@ -60,6 +62,11 @@ export function WordChallenge({ onExit }: { onExit: () => void }) {
     const next = correct ? score + 1 : score;
     setScore(next);
     if (correct) speak(q.word.english, { rate });
+    else {
+      // غلطة في اللعبة = كلمة ضعيفة: بتدخل المراجعة المتباعدة فورًا.
+      setMissed((m) => [...m, q.word]);
+      rateWord(q.word.id, "again");
+    }
     timer.current = setTimeout(() => {
       if (idx + 1 >= round.length) {
         recordGame("word-challenge", next, ROUND);
@@ -74,7 +81,14 @@ export function WordChallenge({ onExit }: { onExit: () => void }) {
   if (finished) {
     return (
       <GameFrame icon="⚡" title={t("game.wordChallenge")} onExit={onExit}>
-        <GameResult score={score} total={ROUND} best={best} onReplay={replay} onExit={onExit} />
+        <GameResult
+          score={score}
+          total={ROUND}
+          best={best}
+          onReplay={replay}
+          onExit={onExit}
+          missed={missed.map((w) => ({ en: w.english, ar: w.arabic }))}
+        />
       </GameFrame>
     );
   }
