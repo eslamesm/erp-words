@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { MODULES } from "@/data/modules";
 import { WORDS } from "@/data/words";
@@ -14,6 +15,7 @@ import { HomeScreen } from "@/components/ui/HomeScreen";
 import { gamificationLevel, MOTIVATIONAL, MOTIVATIONAL_EN, PLAN_META, reviewsToday } from "@/lib/plan";
 import { useT } from "@/hooks/useT";
 import { READY_JOB_PATHS } from "@/data/jobPaths";
+import { buildPath, currentStage, levelProgress, stageStates } from "@/lib/learningPath";
 
 const FEATURE_HREF: Record<string, string> = {
   smart: "/assistant",
@@ -28,6 +30,23 @@ export default function HomePage() {
     useProgress();
   const { t, lang } = useT();
   const router = useRouter();
+
+  const pathInfo = useMemo(() => {
+    const path = buildPath(WORDS, MODULES);
+    const states = stageStates(path, settings?.pathDone ?? {});
+    const stage = currentStage(path, states);
+    const prog = levelProgress(path, states);
+    if (!stage) return null;
+    const level = stage.id.split("-")[0];
+    const p = prog[level as keyof typeof prog];
+    return {
+      level,
+      stageLabel: stage.label,
+      passed: p?.passed ?? 0,
+      total: p?.total ?? 0,
+      pct: p?.pct ?? 0,
+    };
+  }, [settings?.pathDone]);
 
   if (!profile) {
     return <Onboarding onCreate={createProfile} />;
@@ -53,7 +72,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 pb-28">
       {/* الواجهة الجديدة: الترحيب + المميزات */}
       <HomeScreen
         showHeader={false}
@@ -105,6 +124,32 @@ export default function HomePage() {
       <section className="rounded-2xl border border-indigo-200 bg-indigo-50 px-5 py-4 text-center text-sm font-medium text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
         💬 {quote}
       </section>
+
+      {/* المسار: أنت هنا واللي بعده */}
+      {pathInfo && (
+        <Link
+          href="/path"
+          className="block rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 p-5 shadow-sm transition-transform hover:scale-[1.01] dark:border-emerald-900 dark:from-emerald-950/40 dark:to-teal-950/30"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">🧭 المسار</p>
+              <p className="mt-1 text-lg font-extrabold text-emerald-900 dark:text-emerald-200">
+                {pathInfo.level} · {pathInfo.stageLabel}
+              </p>
+              <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
+                {pathInfo.passed} من {pathInfo.total} مرحلة في المستوى ده · {pathInfo.pct}%
+              </p>
+            </div>
+            <span className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">
+              كمّل ←
+            </span>
+          </div>
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/70 dark:bg-slate-800">
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pathInfo.pct}%` }} />
+          </div>
+        </Link>
+      )}
 
       {/* مهمة اليوم من الخطة */}
       {plan && (
