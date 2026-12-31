@@ -279,6 +279,49 @@ export default function PathPage() {
                 {lvl.units.map((unit) => {
                   const unitStates = unit.stages.map((s) => states[s.id]);
                   const anyOpen = unitStates.some((s) => s !== "locked");
+                  // وحدة بمرحلة واحدة بتتعرض كسطر مضغوط بدل كارت كبير.
+                  if (unit.stages.length === 1) {
+                    const only = unit.stages[0];
+                    const st = states[only.id];
+                    const rec = done[only.id];
+                    return (
+                      <button
+                        key={unit.id}
+                        type="button"
+                        disabled={st === "locked"}
+                        onClick={() => start(only)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors disabled:cursor-not-allowed ${
+                          anyOpen
+                            ? "border-slate-200 hover:border-emerald-300 dark:border-slate-700 dark:hover:border-emerald-700"
+                            : "border-slate-100 opacity-70 dark:border-slate-800"
+                        }`}
+                      >
+                        <span className="font-semibold">
+                          {unit.icon} {unit.labelAr}
+                        </span>
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                            st === "passed"
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                              : st === "open"
+                                ? "border-emerald-500 bg-white text-emerald-700 dark:bg-slate-900 dark:text-emerald-300"
+                                : "border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-500"
+                          }`}
+                        >
+                          <span aria-hidden className="leading-none">
+                            {st === "passed" ? "✓" : st === "open" ? "▶" : "🔒"}
+                          </span>
+                          {rec ? (
+                            <span className="tabular-nums">{rec.score}%</span>
+                          ) : st === "open" ? (
+                            <span>ابدأ</span>
+                          ) : (
+                            <span>مقفول</span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  }
                   return (
                     <div
                       key={unit.id}
