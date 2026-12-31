@@ -5,6 +5,7 @@ import type { Level, Word } from "@/types";
 import { WORDS } from "@/data/words";
 import { LevelBadge } from "@/components/Badges";
 import { PLAN_META } from "@/lib/plan";
+import { LEVEL_WEIGHT, PLACEMENT_LEVELS, levelFromScore } from "@/lib/placement";
 import { useT } from "@/hooks/useT";
 
 interface TestQuestion extends Word {
@@ -20,12 +21,9 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-const LEVEL_WEIGHT: Record<Level, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5 };
-const LEVELS: Level[] = ["A1", "A2", "B1", "B2", "C1"];
-
 function buildTest(): TestQuestion[] {
   const picked: Word[] = [];
-  for (const level of LEVELS) {
+  for (const level of PLACEMENT_LEVELS) {
     const pool = shuffle(WORDS.filter((w) => w.level === level));
     picked.push(...pool.slice(0, 2));
   }
@@ -38,26 +36,23 @@ function buildTest(): TestQuestion[] {
   }));
 }
 
-function levelFromScore(pct: number): Level {
-  if (pct >= 0.5) {
-    const groups: [number, Level][] = [
-      [0.85, "C1"],
-      [0.7, "B2"],
-      [0.5, "B1"],
-    ];
-    for (const [t, l] of groups) if (pct >= t) return l as Level;
-  }
-  if (pct >= 0.3) return "A2";
-  return "A1";
-}
-
 interface Props {
   name: string;
   onComplete: (level: Level) => void;
+  /** نص زر الإنهاء — بيتغيّر في إعادة الاختبار من الإعدادات. */
+  submitLabel?: string;
 }
 
-export function PlacementTest({ name, onComplete }: Props) {
-  const { lang } = useT();
+/** تحية حسب وقت اليوم (مش «صباح الخير» ثابتة في أي ساعة). */
+function greetingKey(hour: number): string {
+  if (hour >= 5 && hour < 12) return "place.greetMorning";
+  if (hour >= 12 && hour < 18) return "place.greetAfternoon";
+  if (hour >= 18 && hour < 23) return "place.greetEvening";
+  return "place.greetNight";
+}
+
+export function PlacementTest({ name, onComplete, submitLabel }: Props) {
+  const { lang, t } = useT();
   const [questions] = useState<TestQuestion[]>(() => buildTest());
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<boolean[]>([]);
@@ -99,7 +94,7 @@ export function PlacementTest({ name, onComplete }: Props) {
           onClick={() => onComplete(level)}
           className="mt-5 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 px-8 py-4 text-lg font-bold text-white shadow-lg transition-transform hover:scale-105"
         >
-          ✨ أنشئ خطتي
+          {submitLabel ?? "✨ أنشئ خطتي"}
         </button>
       </div>
     );
@@ -157,7 +152,7 @@ export function PlacementTest({ name, onComplete }: Props) {
       </div>
       {selected && (
         <p className="text-center text-sm text-slate-400">
-          صباح الخير يا {name} 👋 — استمر بالوتيرة المريحة لك.
+          {t(greetingKey(new Date().getHours()), { name })} — {t("place.keepGoing")}
         </p>
       )}
     </div>
