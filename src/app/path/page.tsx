@@ -26,7 +26,7 @@ const LEVEL_LABEL: Record<string, string> = {
 };
 
 export default function PathPage() {
-  const { settings, updateSettings, recordQuiz } = useProgress();
+  const { settings, updateSettings, recordQuiz, stats } = useProgress();
   const done = settings.pathDone ?? {};
 
   const path = useMemo(() => buildPath(WORDS, MODULES), []);
@@ -222,7 +222,12 @@ export default function PathPage() {
 
       {current && (
         <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
-          <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">أنت هنا</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">أنت هنا</p>
+            <span className="rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
+              {(stats?.streak ?? 0) > 0 ? `🔥 ${stats?.streak} يوم متتالي` : "🔥 ابدأ سلسلتك"}
+            </span>
+          </div>
           <p className="mt-1 text-lg font-bold text-emerald-900 dark:text-emerald-200">
             {current.label} · {current.wordIds.length} كلمة
           </p>
