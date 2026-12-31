@@ -19,7 +19,7 @@ export function AssistantWidget() {
 
   // إخفاء الزر العائم في الشاشات اللي فيها خيارات أو أزرار في آخر الشاشة،
   // لأنه كان بيغطي الخيار الرابع في الاختبار وزر «التالي» في تدريب النطق ومربع الإجابة في تدريب الكتابة.
-  const HIDE_ON = ["/assistant", "/quiz", "/daily", "/pronounce", "/dictation", "/learn", "/write"];
+  const HIDE_ON = ["/assistant", "/quiz", "/daily", "/pronounce", "/dictation", "/learn", "/write", "/settings"];
   if (HIDE_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
 
   return (
