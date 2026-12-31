@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { speak, stop } from "@/lib/speech";
 import {
   isSpeechRecognitionSupported,
@@ -8,6 +8,8 @@ import {
   stopListening,
 } from "@/lib/recognition";
 import { scorePronunciation, type PronunciationResult, type WordStatus } from "@/lib/pronunciation";
+import { diagnoseItem } from "@/lib/pronunciationHints";
+import { PronunciationHints } from "./PronunciationHints";
 import { useT } from "@/hooks/useT";
 import { useSwipeNav } from "@/hooks/useSwipeNav";
 
@@ -26,6 +28,8 @@ interface Props {
   onFinish: (result: { correct: number; total: number }) => void;
 }
 
+const MAX_ATTEMPTS = 3;
+
 function wordClass(status: WordStatus): string {
   if (status === "good") return "text-emerald-600 dark:text-emerald-400";
   if (status === "close") return "text-amber-600 dark:text-amber-400";
@@ -39,7 +43,7 @@ export function PronunciationTrainer({
   onResult,
   onFinish,
 }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const list = useMemo(() => items, [items]);
   const [index, setIndex] = useState(0);
   const [listening, setListening] = useState(false);
@@ -49,6 +53,12 @@ export function PronunciationTrainer({
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState(0);
+  const [best, setBest] = useState<number | null>(null);
+  const [mineUrl, setMineUrl] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [recordError, setRecordError] = useState<string | null>(null);
+  const recorderRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[] } | null>(null);
 
   const voiceSupported = isSpeechRecognitionSupported();
   const current = list[index];
@@ -76,6 +86,8 @@ export function PronunciationTrainer({
       const res = scorePronunciation(current.text, text, threshold);
       setResult(res);
       setTranscript(text);
+      setAttempts((a) => a + 1);
+      setBest((b) => (b === null ? res.score : Math.max(b, res.score)));
       onResult(current.id, res.score, res.passed);
       if (res.passed && !counted) {
         setCounted(true);
@@ -94,6 +106,7 @@ export function PronunciationTrainer({
   if (!current) return null;
 
   function startMic() {
+    if (attempts >= MAX_ATTEMPTS) return;
     setMicError(null);
     setTranscript("");
     setResult(null);
@@ -117,6 +130,7 @@ export function PronunciationTrainer({
   }
 
   function retry() {
+    if (attempts >= MAX_ATTEMPTS) return;
     stopListening();
     setResult(null);
     setTranscript("");
@@ -124,15 +138,64 @@ export function PronunciationTrainer({
     setMicError(null);
   }
 
+  function resetItem() {
+    setResult(null);
+    setTranscript("");
+    setListening(false);
+    setCounted(false);
+    setMicError(null);
+    setAttempts(0);
+    setBest(null);
+    setMineUrl(null);
+    setRecordError(null);
+    stopRecording();
+  }
+
+  async function startRecording() {
+    setRecordError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        if (chunks.length > 0) {
+          const blob = new Blob(chunks, { type: chunks[0].type || "audio/webm" });
+          setMineUrl((old) => {
+            if (old) URL.revokeObjectURL(old);
+            return URL.createObjectURL(blob);
+          });
+        }
+        setRecording(false);
+      };
+      recorderRef.current = { rec, stream, chunks };
+      rec.start();
+      setRecording(true);
+      window.setTimeout(() => {
+        const cur = recorderRef.current;
+        if (cur && cur.rec.state === "recording") cur.rec.stop();
+      }, 8000);
+    } catch {
+      setRecordError(t("pronounce.recordError"));
+      setRecording(false);
+    }
+  }
+
+  function stopRecording() {
+    const cur = recorderRef.current;
+    if (cur && cur.rec.state === "recording") cur.rec.stop();
+    recorderRef.current = null;
+    setRecording(false);
+  }
+
   function next() {
     stopListening();
     if (index + 1 < list.length) {
       setIndex((i) => i + 1);
-      setResult(null);
-      setTranscript("");
-      setListening(false);
-      setCounted(false);
-      setMicError(null);
+      resetItem();
     } else {
       setFinished(true);
       onFinish({ correct: score, total: list.length });
@@ -143,11 +206,7 @@ export function PronunciationTrainer({
     stopListening();
     if (index > 0) {
       setIndex((i) => i - 1);
-      setResult(null);
-      setTranscript("");
-      setListening(false);
-      setCounted(false);
-      setMicError(null);
+      resetItem();
     }
   }
 
@@ -164,11 +223,7 @@ export function PronunciationTrainer({
           onClick={() => {
             setIndex(0);
             setScore(0);
-            setResult(null);
-            setTranscript("");
-            setListening(false);
-            setCounted(false);
-            setMicError(null);
+            resetItem();
             setFinished(false);
           }}
           className="rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
@@ -179,6 +234,10 @@ export function PronunciationTrainer({
     );
   }
 
+  const diagnosis = result ? diagnoseItem(result.words) : null;
+  const outOfAttempts = attempts >= MAX_ATTEMPTS;
+  const canSkip = !voiceSupported || Boolean(micError) || outOfAttempts;
+
   return (
     <div {...swipe} className="flex touch-pan-y flex-col gap-5">
       <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
@@ -186,6 +245,10 @@ export function PronunciationTrainer({
         <span className="font-bold text-emerald-600 dark:text-emerald-400">
           {t("pronounce.scoreLabel", { n: score })}
         </span>
+      </div>
+      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <span>{t("pronounce.attempts", { n: Math.min(attempts + 1, MAX_ATTEMPTS), max: MAX_ATTEMPTS })}</span>
+        {best !== null && <span>{t("pronounce.best", { n: best })}</span>}
       </div>
       <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
         <div
@@ -216,10 +279,10 @@ export function PronunciationTrainer({
         )}
         {current.hint && (
           <p className="mt-1 text-xs text-slate-400" dir="ltr">
-            /{current.hint}/
+            {current.hint.startsWith("/") ? current.hint : `/${current.hint}/`}
           </p>
         )}
-
+        {diagnosis && <PronunciationHints hints={diagnosis.hints} lang={lang} />}
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <button
             onClick={() => speak(current.text, { rate: voiceRate })}
@@ -261,6 +324,39 @@ export function PronunciationTrainer({
           {!voiceSupported && (
             <p className="mt-2 text-xs text-slate-400">{t("pronounce.unsupported")}</p>
           )}
+                  {outOfAttempts && !result?.passed && (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{t("pronounce.noAttempts")}</p>
+          )}
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+          <p className="text-xs text-slate-500 dark:text-slate-400">{t("pronounce.compareHint")}</p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            <button
+              onClick={recording ? stopRecording : startRecording}
+              className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {recording ? t("pronounce.stopRecord") : t("pronounce.record")}
+            </button>
+            {mineUrl && (
+              <button
+                onClick={() => {
+                  const audio = new Audio(mineUrl);
+                  void audio.play();
+                }}
+                className="rounded-full border border-emerald-300 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950"
+              >
+                {t("pronounce.playMine")}
+              </button>
+            )}
+            <button
+              onClick={() => speak(current.text, { rate: voiceRate })}
+              className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {t("pronounce.playNative")}
+            </button>
+          </div>
+          {recordError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{recordError}</p>}
         </div>
 
         {result && (
@@ -290,7 +386,7 @@ export function PronunciationTrainer({
       )}
 
       <div className="flex flex-wrap items-center justify-center gap-3">
-        {result && !result.passed && (
+        {result && !result.passed && !outOfAttempts && (
           <button
             onClick={retry}
             className="rounded-xl border-2 border-slate-300 px-6 py-3 font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -300,11 +396,19 @@ export function PronunciationTrainer({
         )}
         <button
           onClick={next}
-          disabled={!result}
+          disabled={!result && !canSkip}
           className="rounded-xl bg-slate-900 px-8 py-3 font-semibold text-white transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
         >
           {index + 1 < list.length ? t("pronounce.next") : t("pronounce.finish")}
         </button>
+        {!result && canSkip && (
+          <button
+            onClick={next}
+            className="rounded-xl border-2 border-slate-300 px-6 py-3 font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            {t("pronounce.skip")}
+          </button>
+        )}
       </div>
     </div>
   );
