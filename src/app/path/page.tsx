@@ -39,6 +39,14 @@ export default function PathPage() {
   const [phase, setPhase] = useState<"lesson" | "quiz">("lesson");
   const [cardIndex, setCardIndex] = useState(0);
 
+  // عنوان الدرس: أول كلمة إنجليزي في المرحلة، عشان المستخدم يعرف الدرس بيعلم إيه.
+  const lessonTitle = (s: PathStage): string => {
+    const first = WORDS.find((w) => w.id === s.wordIds[0]);
+    const extra = s.wordIds.length - 1;
+    if (!first) return `مرحلة ${s.indexInUnit}`;
+    return extra > 0 ? `${first.english} +${extra}` : first.english;
+  };
+
   const stageWords: Word[] = useMemo(() => {
     if (!stage) return [];
     return stage.wordIds
@@ -94,6 +102,9 @@ export default function PathPage() {
           <h1 className="text-2xl font-bold">درس {stage.label}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {stageWords.length} كلمات، كلمة كلمة، وبعدهم الـcheckpoint. الكلمات دي بتتسجّل في مراجعتك أوتوماتيك.
+          </p>
+          <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-300" dir="ltr">
+            {stageWords.map((x) => x.english).join(" · ")}
           </p>
         </div>
 
@@ -316,6 +327,7 @@ export default function PathPage() {
                           <span aria-hidden className="leading-none">
                             {st === "passed" ? "✓" : st === "open" ? "▶" : "🔒"}
                           </span>
+                          <span>{lessonTitle(only)}</span>
                           {rec ? (
                             <span className="tabular-nums">{rec.score}%</span>
                           ) : st === "open" ? (
@@ -364,7 +376,7 @@ export default function PathPage() {
                               <span aria-hidden className="text-[11px] leading-none">
                                 {st === "passed" ? "✓" : st === "open" ? "▶" : "🔒"}
                               </span>
-                              <span>مرحلة {s.indexInUnit}</span>
+                              <span>{lessonTitle(s)}</span>
                               {rec ? (
                                 <span className="rounded-full bg-white/70 px-1.5 py-0.5 text-[10px] tabular-nums opacity-80 dark:bg-slate-900/60">
                                   {rec.score}%
