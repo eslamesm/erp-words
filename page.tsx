@@ -1,440 +1,612 @@
 "use client";
 
-import Link from "next/link";
-import { useMemo } from "react";
-import { useRouter } from "next/navigation";
-import { MODULES } from "@/data/modules";
-import { WORDS } from "@/data/words";
-import { ProcessCards } from "@/components/processes/ProcessCards";
-import { ProEngUnitCards } from "@/components/emails/ProEngUnitCards";
-import { JobPathCards } from "@/components/jobs/JobPathCards";
-import { isDue } from "@/lib/srs";
+import { useEffect, useRef, useState } from "react";
 import { useProgress } from "@/hooks/useProgress";
-import { Onboarding } from "@/components/Onboarding";
-import { HomeScreen } from "@/components/ui/HomeScreen";
-import { gamificationLevel, MOTIVATIONAL, MOTIVATIONAL_EN, PLAN_META, reviewsToday } from "@/lib/plan";
+import { useAuth } from "@/hooks/useSync";
+import { WORDS } from "@/data/words";
+import { PLAN_META } from "@/lib/plan";
+import { InstallButton } from "@/components/InstallButton";
+import { AuthPanel } from "@/components/AuthPanel";
+import { NewPasswordForm } from "@/components/NewPasswordForm";
+import { AssistantSettings } from "@/components/AssistantSettings";
+import { SyncStatus } from "@/components/SyncStatus";
+import { UpdateCenter } from "@/components/UpdateCenter";
+import { signOut } from "@/lib/auth";
+import { getEnglishVoices, setPreferredVoice, speak, warmUpVoices, type VoiceInfo } from "@/lib/speech";
+import { resizeImageToDataUrl } from "@/lib/avatar";
+import {
+  notifyState,
+  requestNotifyPermission,
+  systemNotificationAvailable,
+  type NotifyState,
+} from "@/lib/notifyPermission";
 import { useT } from "@/hooks/useT";
-import { READY_JOB_PATHS } from "@/data/jobPaths";
-import { buildPath, currentStage, levelProgress, stageStates } from "@/lib/learningPath";
+import type { Lang } from "@/lib/i18n";
 
-const FEATURE_HREF: Record<string, string> = {
-  smart: "/assistant",
-  erp: "/vocabulary",
-  interview: "/paths",
-  lang: "/settings",
-  voice: "/pronounce",
-};
-
-export default function HomePage() {
-  const { profile, plan, stats, progress, createProfile, dailyToday, atRisk, freeze, freezeLeft, settings, updateSettings, today } =
+export default function SettingsPage() {
+  const { settings, updateSettings, reset, profile, logout, updateProfile, backup, restore, freezeLeft, plan } =
     useProgress();
   const { t, lang } = useT();
-  const router = useRouter();
+  const { user, enabled, recovering } = useAuth();
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [voices, setVoices] = useState<VoiceInfo[]>([]);
+  const [avatarMsg, setAvatarMsg] = useState<string | null>(null);
+  const [notify, setNotify] = useState<NotifyState>("default");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const avatarRef = useRef<HTMLInputElement>(null);
 
-  const pathInfo = useMemo(() => {
-    const path = buildPath(WORDS, MODULES);
-    const states = stageStates(path, settings?.pathDone ?? {});
-    const stage = currentStage(path, states);
-    const prog = levelProgress(path, states);
-    if (!stage) return null;
-    const level = stage.id.split("-")[0];
-    const p = prog[level as keyof typeof prog];
-    return {
-      level,
-      stageLabel: stage.label,
-      passed: p?.passed ?? 0,
-      total: p?.total ?? 0,
-      pct: p?.pct ?? 0,
+  const meta = profile ? PLAN_META[profile.level] : null;
+
+  useEffect(() => {
+    setNotify(notifyState());
+  }, []);
+
+  useEffect(() => {
+    warmUpVoices();
+    const load = () => setVoices(getEnglishVoices());
+    const t = setTimeout(load, 0);
+    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+    synth?.addEventListener?.("voiceschanged", load);
+    return () => {
+      clearTimeout(t);
+      synth?.removeEventListener?.("voiceschanged", load);
     };
-  }, [settings?.pathDone]);
+  }, []);
 
-  if (!profile) {
-    return <Onboarding onCreate={createProfile} />;
+  function setVoice(name: string) {
+    updateSettings({ ...settings, voiceName: name });
+    setPreferredVoice(name);
+    if (name) setTimeout(() => speak("Invoice", { rate: settings?.voiceRate ?? 0.95 }), 60);
   }
 
-  const mastered = Object.values(progress).filter((p) => p.reps >= 5 && p.interval >= 21).length;
-  const dueToday = Object.values(progress).filter((p) => p.reps === 0 || isDue(p)).length;
-  const learning = Object.values(progress).filter((p) => p.reps > 0 && p.interval < 21).length;
-  const gama = gamificationLevel(profile.xp);
-  const todayReviews = reviewsToday(stats?.history);
-  const meta = PLAN_META[profile.level];
-  const quotes = lang === "en" ? MOTIVATIONAL_EN : MOTIVATIONAL;
-  const quote = quotes[(profile.joinedAt + profile.xp) % quotes.length];
-  const dueForPlan = Math.max(0, (plan?.reviewsPerDay ?? 10) - todayReviews);
-  const planDoneToday = Boolean(settings?.planDone?.[today]);
-  const planPct = Math.min(100, Math.round((todayReviews / (plan?.reviewsPerDay ?? 10)) * 100));
+  function handleExport() {
+    const json = backup();
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `erp-vocab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
-  function togglePlanDone() {
-    const next = { ...(settings?.planDone ?? {}) };
-    if (next[today]) delete next[today];
-    else next[today] = true;
-    updateSettings({ ...settings, planDone: next });
+  async function handleImport(file: File) {
+    const text = await file.text();
+    const ok = restore(text);
+    setImportMsg(ok ? t("set.importOk") : t("set.importBad"));
+  }
+
+  async function handleAvatar(file: File) {
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      updateProfile({ avatar: dataUrl, avatarAt: Date.now() });
+      setAvatarMsg(null);
+    } catch {
+      setAvatarMsg(t("set.avatarBad"));
+    }
   }
 
   return (
-    <div className="flex flex-col gap-6 pb-28">
-      {/* الواجهة الجديدة: الترحيب + المميزات */}
-      <HomeScreen
-        showHeader={false}
-        onStartChat={() => router.push("/assistant")}
-        onFeature={(id) => router.push(FEATURE_HREF[id] ?? "/")}
-      />
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-3xl font-bold">{t("set.title")}</h1>
+        <p className="mt-2 text-slate-600 dark:text-slate-300">{t("set.subtitle")}</p>
+      </div>
 
-      {/* بطاقة الملف الشخصي ونظام النقاط */}
-      <section className="rounded-3xl bg-gradient-to-br from-slate-900 to-slate-700 p-6 text-white shadow-lg dark:from-slate-800 dark:to-indigo-950">
-        <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-2xl font-bold">
-            {profile.name.charAt(0)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold">{profile.name}</h1>
-              <span className={`rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold`}>
-                {meta.icon} {lang === "en" ? meta.titleEn : meta.title}
-              </span>
-            </div>
-            <div className="mt-1 flex items-center gap-2 text-sm text-slate-200">
-              <span>
-                {gama.icon} {lang === "en" ? gama.titleEn : gama.title}
-              </span>
-              <span>•</span>
-              <span>{profile.xp} {t("common.points")}</span>
-              <span>•</span>
-              <span>{t("home.streakDays", { n: stats?.streak ?? 0 })}</span>
-            </div>
-          </div>
-        </div>
-        <div className="mt-4">
-          <div className="flex justify-between text-xs text-slate-300">
-            <span>{t("home.progressPoints")}</span>
-            <span>
-              {gama.next ? t("home.toNextLevel", { n: gama.next.minXp - profile.xp }) : t("home.maxLevel")}
-            </span>
-          </div>
-          <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-500"
-              style={{ width: `${gama.progressTowardsNext}%` }}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* رسالة تحفيزية */}
-      <section className="rounded-2xl border border-indigo-200 bg-indigo-50 px-5 py-4 text-center text-sm font-medium text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
-        💬 {quote}
-      </section>
-
-      {/* المسار: أنت هنا واللي بعده */}
-      {pathInfo && (
-        <Link
-          href="/path"
-          className="block rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 p-5 shadow-sm transition-transform hover:scale-[1.01] dark:border-emerald-900 dark:from-emerald-950/40 dark:to-teal-950/30"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">🧭 المسار</p>
-              <p className="mt-1 text-lg font-extrabold text-emerald-900 dark:text-emerald-200">
-                {pathInfo.level} · {pathInfo.stageLabel}
-              </p>
-              <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                {pathInfo.passed} من {pathInfo.total} مرحلة في المستوى ده · {pathInfo.pct}%
-              </p>
-            </div>
-            <span className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">
-              كمّل ←
-            </span>
-          </div>
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/70 dark:bg-slate-800">
-            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pathInfo.pct}%` }} />
-          </div>
-        </Link>
-      )}
-
-      {/* مهمة اليوم من الخطة */}
-      {plan && (
-        <section className="rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm dark:border-emerald-900 dark:bg-slate-900">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold text-lg">🗺️ {lang === "en" ? plan.titleEn : plan.title}</h2>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={togglePlanDone}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
-                  planDoneToday
-                    ? "bg-emerald-600 text-white"
-                    : "border-2 border-emerald-400 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950"
-                }`}
-                title={planDoneToday ? t("home.planDoneTooltipUndo") : t("home.planDoneTooltipDo")}
-              >
-                {planDoneToday ? t("home.planDoneYes") : t("home.planDoneAsk")}
-              </button>
-              <Link href="/plan" className="text-sm font-semibold text-emerald-600 hover:underline dark:text-emerald-400">
-                {t("home.planDetails")}
-              </Link>
-            </div>
-          </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {lang === "en" ? plan.subtitleEn : plan.subtitle} • {lang === "en" ? meta.titleEn : meta.title}
-          </p>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { label: t("home.stat.reviewsToday"), value: `${todayReviews}/${plan.reviewsPerDay}`, ok: todayReviews >= plan.reviewsPerDay },
-              { label: t("home.stat.newPerDay"), value: `${plan.newWordsPerDay}`, ok: false },
-              { label: t("home.stat.dueNow"), value: `${dueToday}`, ok: dueToday === 0 },
-              { label: t("home.stat.mastered"), value: `${mastered}`, ok: mastered > 0 },
-            ].map((c) => (
-              <div key={c.label} className="rounded-2xl bg-slate-50 p-3 text-center dark:bg-slate-800">
-                <div className="text-xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">
-                  {c.ok ? "✓ " : ""}
-                  {c.value}
-                </div>
-                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{c.label}</div>
+      {profile && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="font-bold">{t("set.account")}</h2>
+          <div className="mt-3 flex items-center gap-4">
+            {profile.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={profile.avatar}
+                alt={profile.name}
+                className="h-14 w-14 rounded-2xl object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-2xl font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+                {profile.name.charAt(0)}
               </div>
-            ))}
-          </div>
-          <div className="mt-4">
-            <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-              <span>{t("home.todayProgress")}</span>
-              <span>{planPct}%</span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-bold">{profile.name}</div>
+              <div className="text-sm text-slate-500 dark:text-slate-400">
+                {meta ? `${meta.icon} ${lang === "en" ? meta.titleEn : meta.title}` : "—"} • {profile.xp} XP
+              </div>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  planDoneToday || planPct >= 100
-                    ? "bg-emerald-500"
-                    : "bg-gradient-to-l from-emerald-400 to-teal-500"
-                }`}
-                style={{ width: `${planPct}%` }}
+          </div>
+
+          <div className="mt-4">
+            <div className="text-sm font-medium">{t("set.avatar")}</div>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t("set.avatarHint")}</p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <button
+                onClick={() => avatarRef.current?.click()}
+                className="rounded-xl border-2 border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {profile.avatar ? t("set.avatarChange") : t("set.avatarUpload")}
+              </button>
+              {profile.avatar && (
+                <button
+                  onClick={() => updateProfile({ avatar: undefined, avatarAt: Date.now() })}
+                  className="rounded-xl border-2 border-rose-300 px-5 py-2.5 text-sm font-semibold text-rose-600 transition-colors hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950"
+                >
+                  {t("set.avatarRemove")}
+                </button>
+              )}
+              <input
+                ref={avatarRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleAvatar(f);
+                  e.target.value = "";
+                }}
               />
             </div>
-            {planDoneToday && (
-              <p className="mt-2 text-center text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                {t("home.congrats")}
-              </p>
+            {avatarMsg && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{avatarMsg}</p>}
+          </div>
+          <div className="mt-4">
+            <label className="block text-sm font-medium" htmlFor="profile-name">{t("set.editName")}</label>
+            <input
+              id="profile-name"
+              defaultValue={profile.name}
+              onBlur={(e) => {
+                const v = e.target.value.trim();
+                if (v && v !== profile.name) updateProfile({ name: v });
+              }}
+              className="mt-1 w-full rounded-xl border-2 border-slate-300 px-4 py-2.5 outline-none transition-colors focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            />
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-sm font-medium" htmlFor="profile-age">{t("set.age")}</label>
+              <input
+                id="profile-age"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={120}
+                defaultValue={profile.age ?? ""}
+                onBlur={(e) => {
+                  const v = parseInt(e.target.value, 10);
+                  if (!Number.isNaN(v) && v > 0 && v <= 120 && v !== profile.age)
+                    updateProfile({ age: v });
+                }}
+                className="mt-1 w-full rounded-xl border-2 border-slate-300 px-4 py-2.5 outline-none transition-colors focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium" htmlFor="profile-lang">{t("set.nativeLanguage")}</label>
+              <select
+                id="profile-lang"
+                defaultValue={profile.nativeLanguage ?? "العربية"}
+                onChange={(e) => updateProfile({ nativeLanguage: e.target.value })}
+                className="mt-1 w-full rounded-xl border-2 border-slate-300 bg-white px-4 py-2.5 outline-none transition-colors focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              >
+                {["العربية", "English", "Français", "Türkçe", "أخرى"].map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {!confirmLogout ? (
+            <button
+              onClick={() => setConfirmLogout(true)}
+              className="mt-4 rounded-xl border-2 border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {t("set.logout")}
+            </button>
+          ) : (
+            <div className="mt-4 flex gap-3">
+              <button
+                onClick={async () => {
+                  setConfirmLogout(false);
+                  try {
+                    await signOut();
+                  } catch {
+                    // تجاهل أخطاء الشبكة — نكمل الخروج محليًا
+                  }
+                  logout();
+                }}
+                className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+              >
+                {t("set.logoutYes")}
+              </button>
+              <button
+                onClick={() => setConfirmLogout(false)}
+                className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              >
+                {t("common.cancel")}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.cloudSync")}</h2>
+        {!enabled ? (
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            {t("set.syncUnavailable")}
+          </p>
+        ) : recovering && user ? (
+          <div className="mt-3">
+            <NewPasswordForm />
+          </div>
+        ) : user ? (
+          <>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {t("set.loggedInAs")} <span dir="ltr" className="font-semibold">{user.email}</span>
+            </p>
+            <div className="mt-3">
+              <SyncStatus showButton />
+            </div>
+            <button
+              onClick={() => void signOut()}
+              className="mt-4 rounded-xl border-2 border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {t("set.logoutAccount")}
+            </button>
+          </>
+        ) : (
+          <div className="mt-3">
+            <AuthPanel />
+          </div>
+        )}
+      </section>
+
+      <AssistantSettings />
+
+      <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm dark:border-amber-900 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.scheduleTitle")}</h2>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          {t("set.scheduleDesc", { n: plan?.reviewsPerDay ?? 10 })}
+        </p>
+        <label className="mt-3 flex items-center justify-between gap-4">
+          <div>
+            <div className="font-medium">{t("set.scheduleEnable")}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">{t("set.scheduleEnableDesc")}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings?.scheduleEnabled ?? false}
+            onChange={(e) => {
+              const v = e.target.checked;
+              updateSettings({ ...settings, scheduleEnabled: v });
+              if (v) void requestNotifyPermission().then(setNotify);
+            }}
+            className="h-5 w-5 accent-emerald-600"
+          />
+        </label>
+        {settings?.scheduleEnabled && !systemNotificationAvailable(notify) && (
+          <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <p className="font-semibold">
+              {notify === "denied"
+                ? t("set.notifyDenied")
+                : notify === "unsupported"
+                  ? t("set.notifyUnsupported")
+                  : t("set.notifyDefault")}
+            </p>
+            {notify === "default" && (
+              <button
+                type="button"
+                onClick={() => void requestNotifyPermission().then(setNotify)}
+                className="mt-2 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white"
+              >
+                {t("set.notifyAllow")}
+              </button>
             )}
           </div>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link
-              href="/learn"
-              className="flex-1 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 px-5 py-3 text-center font-bold text-white shadow transition-transform hover:scale-[1.02]"
-            >
-              {t("home.reviewNow")}{dueToday > 0 ? ` (${dueToday})` : ""}
-            </Link>
-            <Link
-              href="/quiz"
-              className="flex-1 rounded-2xl border-2 border-slate-300 px-5 py-3 text-center font-bold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {t("home.quickQuiz")}
-            </Link>
-          </div>
-        </section>
-      )}
-
-      {/* تنبيه خطر السلسلة + تجميد */}
-      {atRisk && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 dark:border-amber-800 dark:bg-amber-950/40">
-          <div className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-            {t("home.atRisk", { n: stats?.streak ?? 0 })}
-          </div>
-          <button
-            onClick={freeze}
-            disabled={freezeLeft <= 0}
-            className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {t("home.freeze", { n: freezeLeft })}
-          </button>
-        </section>
-      )}
-
-      {/* التحدي اليومي */}
-      <Link
-        href="/daily"
-        className={`flex items-center justify-between rounded-3xl border p-5 shadow-sm transition-transform hover:-translate-y-0.5 ${
-          dailyToday
-            ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40"
-            : "border-violet-200 bg-violet-50 dark:border-violet-900 dark:bg-violet-950/40"
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <span className="text-3xl">🎯</span>
-          <div>
-            <div className="font-bold">{t("home.dailyTitle")}</div>
-            <div className="text-xs text-slate-600 dark:text-slate-300">
-              {dailyToday
-                ? t("home.dailyDone", { score: dailyToday.score, total: dailyToday.total })
-                : t("home.dailyDesc")}
+        )}
+        {settings?.scheduleEnabled && (
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium" htmlFor="sch-time">{t("set.reminderTime")}</label>
+              <input
+                id="sch-time"
+                type="time"
+                value={settings?.scheduleTime ?? "18:00"}
+                onChange={(e) => updateSettings({ ...settings, scheduleTime: e.target.value })}
+                className="mt-1 w-full rounded-xl border-2 border-slate-300 px-4 py-2.5 outline-none transition-colors focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium" htmlFor="sch-dur">{t("set.alertDuration")}</label>
+              <input
+                id="sch-dur"
+                type="number"
+                min={5}
+                max={120}
+                step={5}
+                value={settings?.scheduleDuration ?? 15}
+                onChange={(e) =>
+                  updateSettings({ ...settings, scheduleDuration: parseInt(e.target.value, 10) || 15 })
+                }
+                className="mt-1 w-full rounded-xl border-2 border-slate-300 px-4 py-2.5 outline-none transition-colors focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
             </div>
           </div>
-        </div>
-        <span className="text-sm font-bold text-violet-700 dark:text-violet-300">
-          {dailyToday ? t("home.dailyRedo") : t("home.dailyStart")}
-        </span>
-      </Link>
-
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: t("home.stat.totalWords"), value: WORDS.length, icon: "📚", color: "text-emerald-600" },
-          { label: t("home.stat.learning"), value: learning, icon: "📖", color: "text-sky-600" },
-          { label: t("home.stat.masteredWords"), value: mastered, icon: "🏆", color: "text-amber-600" },
-          { label: t("home.stat.streak"), value: stats?.streak ?? 0, icon: "🔥", color: "text-rose-600" },
-        ].map((s) => (
-          <div
-            key={s.label}
-            className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className={`text-2xl ${s.color}`}>{s.icon}</div>
-            <div className="mt-1 text-3xl font-extrabold tabular-nums">{s.value}</div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{s.label}</div>
-          </div>
-        ))}
+        )}
       </section>
 
-      {(() => {
-        const weights = MODULES.map((m) => {
-          const words = WORDS.filter((w) => w.module === m.id);
-          const masteredCount = words.filter((w) => (progress[w.id]?.lapses ?? 0) >= 3).length;
-          const pct = words.length ? Math.round((masteredCount / words.length) * 100) : 0;
-          return { m, words: words.length, mastered: masteredCount, pct };
-        }).filter((x) => x.words > 0);
-        const totalWords = weights.reduce((s, x) => s + x.words, 0);
-        const overall = totalWords ? Math.round((weights.reduce((s, x) => s + x.mastered, 0) / totalWords) * 100) : 0;
-        return (
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold">{t("home.masteryTitle")}</h2>
-              <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-bold text-white dark:bg-white dark:text-slate-900">
-                {t("home.masteryTotal", { pct: overall })}
-              </span>
-            </div>
-            <div className="mt-4 flex flex-col gap-3">
-              {weights.map(({ m, words, mastered, pct }) => (
-                <div key={m.id}>
-                  <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    <span>
-                      {m.icon} {lang === "en" ? m.labelEn : m.labelAr}
-                    </span>
-                    <span className="tabular-nums">
-                      {mastered}/{words} • {pct}%
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-l from-sky-400 to-violet-500 transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        );
-      })()}
-
-      {(() => {
-        const mistakes = WORDS.filter((w) => (progress[w.id]?.lapses ?? 0) > 0);
-        if (mistakes.length === 0) return null;
-        const ids = mistakes.map((w) => w.id).join(",");
-        return (
-          <Link
-            href={`/learn?ids=${ids}`}
-            className="flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 transition-colors hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:hover:bg-rose-950"
-          >
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">🔁</span>
-              <div>
-                <div className="font-bold text-rose-800 dark:text-rose-300">{t("home.mistakesTitle")}</div>
-                <div className="text-xs text-slate-600 dark:text-slate-300">
-                  {t("home.mistakesDesc", { n: mistakes.length })}
-                </div>
-              </div>
-            </div>
-            <span className="text-sm font-bold text-rose-700 dark:text-rose-300">{t("home.mistakesReview")}</span>
-          </Link>
-        );
-      })()}
-
-      {dueToday > 0 && (
-        <Link
-          href="/learn"
-          className="rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-4 text-center font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-        >
-          {t("home.dueDesc", { n: dueToday })}
-        </Link>
-      )}
-
-      <section>
-        <h2 className="mb-4 text-xl font-bold">{t("home.modulesTitle")}</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {MODULES.filter((m) => WORDS.some((w) => w.module === m.id)).map((m) => {
-            const count = WORDS.filter((w) => w.module === m.id).length;
-            return (
-              <Link
-                key={m.id}
-                href={`/words?module=${m.id}`}
-                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+      <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.learning")}</h2>
+        <label className="flex items-center justify-between gap-4">
+          <div>
+            <div className="font-medium">{t("set.autoPlay")}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">{t("set.autoPlayDesc")}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings?.autoPlay ?? true}
+            onChange={(e) => updateSettings({ ...settings, autoPlay: e.target.checked })}
+            className="h-5 w-5 accent-emerald-600"
+          />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <div>
+            <div className="font-medium">{t("set.showTranslation")}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">{t("set.showTranslationDesc")}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings?.showTranslation ?? true}
+            onChange={(e) => updateSettings({ ...settings, showTranslation: e.target.checked })}
+            className="h-5 w-5 accent-emerald-600"
+          />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <div>
+            <div className="font-medium">{t("set.welcomeSplash")}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">{t("set.welcomeSplashDesc")}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings?.welcomeSplash ?? true}
+            onChange={(e) => updateSettings({ ...settings, welcomeSplash: e.target.checked })}
+            className="h-5 w-5 accent-emerald-600"
+          />
+        </label>
+        <div>
+          <div className="font-medium">{t("set.speechRate")}</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">{t("set.speechRateDesc")}</div>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {(
+              [
+                { label: t("set.rateSlow"), value: 0.8 },
+                { label: t("set.rateNormal"), value: 0.95 },
+                { label: t("set.rateFast"), value: 1.1 },
+              ] as { label: string; value: number }[]
+            ).map((r) => (
+              <button
+                key={r.value}
+                onClick={() => updateSettings({ ...settings, voiceRate: r.value })}
+                className={`rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                  (settings?.voiceRate ?? 0.95) === r.value
+                    ? "bg-emerald-600 text-white"
+                    : "border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
               >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">{m.icon}</span>
-                  <div>
-                    <div className="font-bold">{lang === "en" ? m.labelEn : m.labelAr}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400" dir={lang === "en" ? "rtl" : "ltr"}>
-                      {lang === "en" ? m.labelAr : m.labelEn}
-                    </div>
-                  </div>
-                </div>
-                <span className={`rounded-full px-3 py-1 text-xs font-bold ${m.color}`}>{count}</span>
-              </Link>
-            );
-          })}
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section>
-        <div className="mb-4 flex items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-bold">🔗 {t("process.homeTitle")}</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{t("process.homeSubtitle")}</p>
-          </div>
-          <Link
-            href="/processes"
-            className="shrink-0 text-sm font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-          >
-            {t("process.backToIndex")}
-          </Link>
+      <section className="flex flex-col gap-4 rounded-2xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900">
+        <div>
+          <h2 className="font-bold">{t("set.voiceTitle")}</h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {t("set.voiceDesc")}
+          </p>
         </div>
-        <ProcessCards />
+        <div className="grid grid-cols-3 gap-2">
+          {(() => {
+            const maleVoice = voices.find((v) => v.gender === "male")?.name ?? "";
+            const femaleVoice = voices.find((v) => v.gender === "female")?.name ?? "";
+            const current = settings?.voiceName ?? "";
+            const groups = [
+              { id: "auto", label: t("set.voiceAuto"), target: "", active: !current },
+              { id: "male", label: t("set.voiceMale"), target: maleVoice, active: !!current && current === maleVoice },
+              { id: "female", label: t("set.voiceFemale"), target: femaleVoice, active: !!current && current === femaleVoice },
+            ];
+            return groups.map((g) => (
+              <button
+                key={g.id}
+                onClick={() => setVoice(g.target)}
+                disabled={g.id !== "auto" && !g.target}
+                className={`rounded-xl px-3 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  g.active
+                    ? "bg-sky-600 text-white"
+                    : "border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
+              >
+                {g.label}
+              </button>
+            ));
+          })()}
+        </div>
+        <div>
+          <label className="font-medium" htmlFor="voice-select">{t("set.voicePick")}</label>
+          <select
+            id="voice-select"
+            value={settings?.voiceName ?? ""}
+            onChange={(e) => setVoice(e.target.value)}
+            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="">{t("set.voiceBest")}</option>
+            {voices.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.gender === "male" ? "👨" : v.gender === "female" ? "👩" : "🔈"} {v.name} — {v.lang}
+                {v.local ? "" : " ☁"}
+              </option>
+            ))}
+          </select>
+          {voices.length === 0 && (
+            <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+              {t("set.voiceNotLoaded")}
+            </p>
+          )}
+        </div>
       </section>
 
-      <section>
-        <div className="mb-4 flex items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-bold">🌐 {t("proeng.homeTitle")}</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{t("proeng.homeSubtitle")}</p>
-          </div>
-          <Link
-            href="/professional-english"
-            className="shrink-0 text-sm font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-          >
-            {t("proeng.backToIndex")}
-          </Link>
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm dark:border-indigo-900 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.languageTitle")}</h2>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("set.languageDesc")}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {(
+            [
+              { id: "ar", label: t("set.langAr"), dir: "rtl" as const },
+              { id: "en", label: t("set.langEn"), dir: "ltr" as const },
+            ] as { id: Lang; label: string; dir: "rtl" | "ltr" }[]
+          ).map((l) => (
+            <button
+              key={l.id}
+              dir={l.dir}
+              onClick={() => updateSettings({ ...settings, language: l.id })}
+              className={`rounded-xl px-3 py-3 text-center font-semibold transition-colors ${
+                (settings?.language ?? "ar") === l.id
+                  ? "bg-indigo-600 text-white"
+                  : "border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              }`}
+            >
+              {l.label}
+            </button>
+          ))}
         </div>
-        <ProEngUnitCards />
       </section>
 
-      <section>
-        <div className="mb-4 flex items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-bold">💼 {t("job.title")}</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{t("job.subtitle")}</p>
-          </div>
-          <Link
-            href="/job-based-learning"
-            className="shrink-0 text-sm font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-          >
-            {t("job.backToPaths")}
-          </Link>
+      <section className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm dark:border-violet-900 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.appearance")}</h2>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {(
+            [
+              { id: "system", label: t("set.themeSystem"), desc: t("set.themeSystemDesc") },
+              { id: "light", label: t("set.themeLight"), desc: t("set.themeLightDesc") },
+              { id: "dark", label: t("set.themeDark"), desc: t("set.themeDarkDesc") },
+            ] as { id: "system" | "light" | "dark"; label: string; desc: string }[]
+          ).map((m) => (
+            <button
+              key={m.id}
+              onClick={() => updateSettings({ ...settings, theme: m.id })}
+              className={`rounded-xl px-3 py-3 text-center transition-colors ${
+                (settings?.theme ?? "system") === m.id
+                  ? "bg-violet-600 text-white"
+                  : "border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              }`}
+            >
+              <span className="block text-lg">{m.label.split(" ")[0]}</span>
+              <span className="block text-sm font-semibold">{m.label.split(" ").slice(1).join(" ")}</span>
+              <span className="block text-[10px] opacity-80">{m.desc}</span>
+            </button>
+          ))}
         </div>
-        <JobPathCards paths={READY_JOB_PATHS} />
+      </section>
+
+      <UpdateCenter />
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.about")}</h2>
+        <ul className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+          <li>{t("set.aboutWords")} <strong>{WORDS.length}</strong></li>
+          <li>{t("set.aboutModules")}</li>
+          <li>{t("set.aboutStorage")}</li>
+          <li>{t("set.aboutSrs")}</li>
+        </ul>
+      </section>
+
+      <section className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm dark:border-emerald-900 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.installTitle")}</h2>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          {t("set.installDesc")}
+        </p>
+        <div className="mt-3">
+          <InstallButton />
+        </div>
+        <ul className="mt-3 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+          <li>{t("set.installAndroid")}</li>
+          <li>{t("set.installIphone")}</li>
+          <li>{t("set.installDesktop")}</li>
+          <li>{t("set.installSecure")}</li>
+        </ul>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="font-bold">{t("set.backupTitle")}</h2>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          {t("set.backupDesc")}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <button
+            onClick={handleExport}
+            className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+          >
+            {t("set.export")}
+          </button>
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="rounded-xl border-2 border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            {t("set.import")}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleImport(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+        {importMsg && <p className="mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">{importMsg}</p>}
+        <p className="mt-3 text-xs text-slate-400">
+          {t("set.freezeLeft", { n: freezeLeft })}
+        </p>
+      </section>
+
+      <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-sm dark:border-rose-900 dark:bg-slate-900">
+        <h2 className="font-bold text-rose-700 dark:text-rose-400">{t("set.dataTitle")}</h2>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          {t("set.dataDesc")}
+        </p>
+        {!confirmReset ? (
+          <button
+            onClick={() => setConfirmReset(true)}
+            className="mt-3 rounded-xl border-2 border-rose-500 px-5 py-2.5 text-sm font-semibold text-rose-600 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950"
+          >
+            {t("set.clearProgress")}
+          </button>
+        ) : (
+          <div className="mt-3 flex gap-3">
+            <button
+              onClick={() => {
+                reset();
+                setConfirmReset(false);
+              }}
+              className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
+            >
+              {t("set.clearYes")}
+            </button>
+            <button
+              onClick={() => setConfirmReset(false)}
+              className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );
