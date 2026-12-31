@@ -6,7 +6,8 @@ import { speak } from "@/lib/speech";
 import { useProgress } from "@/hooks/useProgress";
 import { useT } from "@/hooks/useT";
 import { GameFrame, GameResult } from "./GameFrame";
-import { playableWords, sample } from "./util";
+import { sample } from "./util";
+import { gamePool, type GamePoolInput } from "@/lib/gamePool";
 
 interface Question {
   word: Word;
@@ -15,8 +16,8 @@ interface Question {
 
 const ROUND = 10;
 
-function makeRound(): Question[] {
-  const pool = playableWords();
+function makeRound(input: GamePoolInput = {}): Question[] {
+  const pool = gamePool(input).words;
   const picked = sample(pool, ROUND);
   return picked.map((word) => {
     const distractors = sample(
@@ -29,10 +30,10 @@ function makeRound(): Question[] {
 
 export function WordChallenge({ onExit }: { onExit: () => void }) {
   const { t } = useT();
-  const { games, settings, recordGame } = useProgress();
+  const { games, settings, progress, recordGame } = useProgress();
   const rate = settings?.voiceRate ?? 0.95;
 
-  const [round, setRound] = useState<Question[]>(makeRound);
+  const [round, setRound] = useState<Question[]>(() => makeRound({ progress, pathDone: settings?.pathDone }));
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
