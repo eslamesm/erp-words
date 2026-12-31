@@ -173,7 +173,7 @@ export default function HomePage() {
               href="/learn"
               className="flex-1 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 px-5 py-3 text-center font-bold text-white shadow transition-transform hover:scale-[1.02]"
             >
-              {t("home.reviewNow")}{dueForPlan > 0 ? ` (${dueForPlan})` : ""}
+              {t("home.reviewNow")}{dueToday > 0 ? ` (${dueToday})` : ""}
             </Link>
             <Link
               href="/quiz"
