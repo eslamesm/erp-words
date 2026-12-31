@@ -6,6 +6,8 @@ import type { Level, ModuleId, ModuleMeta, Word } from "@/types";
 export const LEVELS: Level[] = ["A1", "A2", "B1", "B2", "C1"];
 export const STAGE_SIZE = 8;
 export const CHECKPOINT_PASS = 80;
+/** أي وحدة أقل من العدد ده من الكلمات بتتدمج في وحدة "متنوّعة" واحدة للمستوى. */
+export const TINY_UNIT_WORDS = 3;
 
 export interface PathStage {
   id: string;
@@ -53,7 +55,6 @@ export function buildPath(
   const meta = new Map(modules.map((m) => [m.id, m]));
 
   const path: PathLevel[] = [];
-  let pathIndex = 0;
 
   for (const level of LEVELS) {
     const levelWords = words.filter((w) => w.level === level);
@@ -82,7 +83,7 @@ export function buildPath(
           label: `المرحلة ${indexInUnit}`,
           wordIds: chunk.map((w) => w.id),
           indexInUnit,
-          indexInPath: pathIndex++,
+          indexInPath: 0,
         });
       }
       if (stages.length === 0) continue;
@@ -97,15 +98,65 @@ export function buildPath(
       });
     }
 
+    const merged = mergeTinyUnits(level, units, stageSize);
+
     path.push({
       level,
-      units,
+      units: merged.units,
       wordCount: levelWords.length,
-      stageCount: units.reduce((acc, u) => acc + u.stages.length, 0),
+      stageCount: merged.units.reduce((acc, u) => acc + u.stages.length, 0),
     });
   }
 
+  // ترقيم المراحل في المسار بعد الدمج، عشان يفضل متسلسل من غير فجوات.
+  let n = 0;
+  for (const lvl of path) for (const u of lvl.units) for (const st of u.stages) st.indexInPath = n++;
+
   return path;
+}
+
+/**
+ * بتدمج الوحدات الصغيرة (أقل من TINY_UNIT_WORDS كلمة) في وحدة "متنوّعة" واحدة في آخر المستوى.
+ * ترتيب الكلمات زي ما هو، ومفيش أي كلمة بتضيع. لو فيه وحدة صغيرة واحدة بس، بتفضل زي ما هي.
+ */
+function mergeTinyUnits(
+  level: Level,
+  units: PathUnit[],
+  stageSize: number
+): { units: PathUnit[] } {
+  const tiny = units.filter(
+    (u) => u.stages.reduce((n, s) => n + s.wordIds.length, 0) < TINY_UNIT_WORDS
+  );
+  if (tiny.length < 2) return { units };
+
+  const tinyIds = new Set(tiny.map((u) => u.id));
+  const kept = units.filter((u) => !tinyIds.has(u.id));
+  const wordIds = tiny.flatMap((u) => u.stages.flatMap((s) => s.wordIds));
+  const unitId = `${level}-misc`;
+  const stages: PathStage[] = [];
+  for (let i = 0; i < wordIds.length; i += stageSize) {
+    const chunk = wordIds.slice(i, i + stageSize);
+    const indexInUnit = stages.length + 1;
+    stages.push({
+      id: `${unitId}-s${indexInUnit}`,
+      label: `المرحلة ${indexInUnit}`,
+      wordIds: chunk,
+      indexInUnit,
+      indexInPath: 0,
+    });
+  }
+
+  const misc: PathUnit = {
+    id: unitId,
+    moduleId: "general" as ModuleId,
+    labelAr: "متنوّعة",
+    labelEn: "Mixed",
+    icon: "🗂️",
+    level,
+    stages,
+  };
+
+  return { units: [...kept, misc] };
 }
 
 // كل المراحل بترتيب المسار (مستوى ← وحدة ← مرحلة).
