@@ -28,7 +28,7 @@ function makeTiles(input: GamePoolInput = {}): Tile[] {
 
 export function MatchingGame({ onExit }: { onExit: () => void }) {
   const { t } = useT();
-  const { games, settings, progress, recordGame } = useProgress();
+  const { games, settings, progress, recordGame, rate: rateWord } = useProgress();
   const rate = settings?.voiceRate ?? 0.95;
 
   const [tiles, setTiles] = useState<Tile[]>(() => makeTiles({ progress, pathDone: settings?.pathDone }));
@@ -38,6 +38,7 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
   const [moves, setMoves] = useState(0);
   const [locked, setLocked] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [missedIds, setMissedIds] = useState<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -53,6 +54,7 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
     setMoves(0);
     setLocked(false);
     setFinished(false);
+    setMissedIds([]);
   }
 
   function onTile(i: number) {
@@ -82,6 +84,11 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
         setLocked(true);
         const flawedNow = flawed + 1;
         setFlawed(flawedNow);
+        // الكلمتين اللي اتبلخبطوا بيدخلوا المراجعة كضعيف.
+        for (const id of [tiles[a].wordId, tiles[b].wordId]) {
+          setMissedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+          if (!missedIds.includes(id)) rateWord(id, "again");
+        }
         timer.current = setTimeout(() => {
           setSelected([]);
           setLocked(false);
@@ -93,7 +100,18 @@ export function MatchingGame({ onExit }: { onExit: () => void }) {
   if (finished) {
     return (
       <GameFrame icon="🧠" title={t("game.matching")} onExit={onExit}>
-        <GameResult score={score} total={PAIRS} best={best} onReplay={reset} onExit={onExit} />
+        <GameResult
+          score={score}
+          total={PAIRS}
+          best={best}
+          onReplay={reset}
+          onExit={onExit}
+          missed={missedIds.map((id) => {
+            const en = tiles.find((t) => t.wordId === id && t.type === "en")?.text ?? id;
+            const ar = tiles.find((t) => t.wordId === id && t.type === "ar")?.text ?? "";
+            return { en, ar };
+          })}
+        />
       </GameFrame>
     );
   }
