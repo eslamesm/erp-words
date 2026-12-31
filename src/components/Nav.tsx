@@ -28,6 +28,7 @@ const LINKS: NavItem[] = [
   { href: "/paths", key: "nav.paths", icon: "🧭" },
   { href: "/pronounce", key: "nav.pronounce", icon: "🗣️" },
   { href: "/games", key: "nav.games", icon: "🎮" },
+  { href: "/write", key: "nav.write", icon: "✍️" },
   { href: "/assistant", key: "nav.assistant", icon: "🤖" },
   { href: "/achievements", key: "nav.achievements", icon: "🏆" },
   { href: "/settings", key: "nav.settings", icon: "⚙️" },
