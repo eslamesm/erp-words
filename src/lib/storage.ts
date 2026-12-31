@@ -27,6 +27,8 @@ export interface Settings {
   theme?: "system" | "light" | "dark";
   welcomeSplash?: boolean;
   planDone?: Record<string, boolean>;
+  // نتيجة checkpoint كل مرحلة في المسار (مفتاحها معرّف المرحلة)
+  pathDone?: Record<string, { score: number; passed: boolean; at: number }>;
 }
 
 // ══ مساهمة جهاز واحد في الإحصائيات (تُجمع عبر الأجهزة بلا احتساب مزدوج) ══
