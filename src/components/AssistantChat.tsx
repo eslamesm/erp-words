@@ -6,6 +6,18 @@ import { useT } from "@/hooks/useT";
 import { useProgress } from "@/hooks/useProgress";
 import type { AssistantChip, AssistantMessage, AssistantMessageError, AssistantOption } from "@/lib/assistant";
 import { newAssistantState } from "@/lib/assistant";
+import {
+  clearSessions,
+  deleteSession,
+  getSession,
+  listSessions,
+  nearLimit,
+  newSessionId,
+  renameSession,
+  saveSession,
+  titleFrom,
+  type ChatSession,
+} from "@/lib/chatHistory";
 import { assistantRespond, learnerSnapshot } from "@/lib/assistantEngine";
 import {
   AiError,
@@ -128,6 +140,9 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
   const { profile, settings, rate } = useProgress();
   const router = useRouter();
   const [state, setState] = useState(newAssistantState());
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [sessionId, setSessionId] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [aiReady, setAiReady] = useState(false);
@@ -164,6 +179,58 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
   }, []);
 
   const micLang: "en" | "ar" = micLangOverride ?? (lang === "ar" ? "ar" : "en");
+
+  useEffect(() => {
+    setSessions(listSessions());
+    setSessionId((cur) => cur || newSessionId());
+  }, []);
+
+  // حفظ تلقائي: أي تغيير في رسايل المحادثة الحالية بيتسجل في السجل المحلي.
+  useEffect(() => {
+    if (!sessionId || !state.messages.some((m) => m.content.trim())) return;
+    const existing = getSession(sessionId);
+    const next = saveSession({
+      id: sessionId,
+      title: existing?.title ?? titleFrom(state.messages),
+      createdAt: existing?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+      messages: state.messages,
+    });
+    setSessions(next);
+  }, [state.messages, sessionId]);
+
+  function startNewTopic() {
+    setSessionId(newSessionId());
+    setHistoryOpen(false);
+    newTopic();
+  }
+
+  function openSession(id: string) {
+    const s = getSession(id);
+    if (!s) return;
+    setSessionId(id);
+    setState({ ...newAssistantState(), messages: s.messages });
+    setHistoryOpen(false);
+  }
+
+  function renameChat(id: string, title: string) {
+    setSessions(renameSession(id, title));
+  }
+
+  function removeChat(id: string) {
+    setSessions(deleteSession(id));
+    if (id === sessionId) {
+      setSessionId(newSessionId());
+      newTopic();
+    }
+  }
+
+  function clearAllChats() {
+    clearSessions();
+    setSessions([]);
+    setSessionId(newSessionId());
+    newTopic();
+  }
 
   function push(message: AssistantMessage) {
     setState((prev) => ({ ...prev, messages: [...prev.messages, message] }));
@@ -451,7 +518,16 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       onOption={onOption}
       onChip={onChip}
       onRetry={(m, forceLocal) => retry(m.id, m.error?.retryText ?? "", forceLocal)}
-      onNewTopic={newTopic}
+      onNewTopic={startNewTopic}
+      historyOpen={historyOpen}
+      sessions={sessions}
+      historyWarn={nearLimit(sessions)}
+      onOpenHistory={() => setHistoryOpen(true)}
+      onCloseHistory={() => setHistoryOpen(false)}
+      onOpenSession={openSession}
+      onRenameSession={renameChat}
+      onDeleteSession={removeChat}
+      onClearSessions={clearAllChats}
       onOpenSettings={() => router.push("/settings")}
     />
   );
