@@ -31,7 +31,7 @@ describe("presets", () => {
     expect(chatCompletionsUrl(gemini.baseUrl)).toBe(
       "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     );
-    expect(gemini.model).toBe("gemini-helium");
+    expect(gemini.model).toBe("gemini-3.5-flash-lite");
   });
 
   it("العنوان بيتظبط لو المستخدم حطّ شرطة مائلة في الآخر", () => {
@@ -56,9 +56,10 @@ describe("presets", () => {
 });
 
 describe("كتالوج الموديلات", () => {
-  it("كل مزوّد عنده قايمة، وأول موديل في جوجل هو helium ومجاني", () => {
+  it("كل مزوّد عنده قايمة، وأول موديل في جوجل هو flash-lite (أوسع حدود) ومجاني", () => {
     expect(MODEL_OPTIONS.gemini.length).toBeGreaterThan(0);
-    expect(MODEL_OPTIONS.gemini[0]).toEqual({ id: "gemini-helium", free: true });
+    expect(MODEL_OPTIONS.gemini[0]).toEqual({ id: "gemini-3.5-flash-lite", free: true, faster: true });
+    expect(MODEL_OPTIONS.gemini.some((m) => m.id === "gemini-helium" && m.free)).toBe(true);
     const freeGoogle = MODEL_OPTIONS.gemini.filter((m) => m.free).map((m) => m.id);
     expect(freeGoogle).toContain("gemini-4-hydrogen");
     expect(freeGoogle).toContain("gemini-3.8-flash");
