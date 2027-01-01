@@ -359,7 +359,7 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
     ];
   }
 
-  function respondLocal(userText: string) {
+  function respondLocal(userText: string, aiEnabled: boolean) {
     // لو فيه سياق غلطة، الرد بيبقى تصحيح موجّه مش بطاقة كلمة.
     const coach = coachRef.current;
     if (coach) {
@@ -369,7 +369,7 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       setVoice("idle");
       return;
     }
-    const r = assistantRespond(userText, { pathId: getPath() ?? undefined });
+    const r = assistantRespond(userText, { pathId: getPath() ?? undefined, aiEnabled });
     push(newMessage("assistant", r.text, { wordIds: r.wordIds, chips: r.chips, options: r.options }));
     setBusy(false);
     setVoice("idle");
@@ -379,8 +379,9 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
     setBusy(true);
     setVoice("thinking");
     const cfg = readAiConfig();
-    if (opts.forceLocal || !isAiConfigured(cfg)) {
-      respondLocal(userText);
+    const aiEnabled = isAiConfigured(cfg);
+    if (opts.forceLocal || !aiEnabled) {
+      respondLocal(userText, aiEnabled);
       return;
     }
 
@@ -461,6 +462,11 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
   }
 
   function onOption(opt: AssistantOption) {
+    // خيار «افتح الإعدادات» (بيظهر لما المساعد الذكي مش مفعّل) بينقل للإعدادات مباشرة.
+    if (opt.value === "settings:open") {
+      router.push("/settings");
+      return;
+    }
     send(opt.value, opt.label);
   }
 
