@@ -39,6 +39,8 @@ type RecognizerCtor = new () => Recognizer;
 
 type VoiceState = "idle" | "listening" | "transcribing" | "thinking" | "speaking";
 
+const MAX_HISTORY_CHARS = 3000;
+
 function newMessage(
   role: "user" | "assistant",
   content: string,
@@ -259,6 +261,20 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
     setVoiceOpen(false);
   }
 
+  // آخر 6 رسايل بس، وبسقف للحروف — أقل توكنز = رد أسرع.
+  function trimHistory(all: AiChatMessage[]): AiChatMessage[] {
+    const last = all.slice(-6);
+    const out: AiChatMessage[] = [];
+    let total = 0;
+    for (let i = last.length - 1; i >= 0; i--) {
+      const len = last[i].content.length;
+      if (total + len > MAX_HISTORY_CHARS && out.length) break;
+      total += len;
+      out.unshift(last[i]);
+    }
+    return out;
+  }
+
   function buildHistory(userText: string, coach?: CoachContext | null): AiChatMessage[] {
     const base = buildSystemPrompt(userText, {
       lang,
@@ -267,10 +283,11 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
     });
     return [
       { role: "system", content: coach ? `${base}\n\n${coachSystemPrompt(coach)}` : base },
-      ...state.messages
-        .filter((m) => !m.error && m.content.trim())
-        .slice(-8)
-        .map((m) => ({ role: m.role, content: m.content })),
+      ...trimHistory(
+        state.messages
+          .filter((m) => !m.error && m.content.trim())
+          .map((m) => ({ role: m.role, content: m.content }))
+      ),
       { role: "user", content: userText },
     ];
   }
@@ -311,7 +328,7 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       const controller = new AbortController();
       abortRef.current = controller;
       const reply = await aiChat(history, cfg, {
-        maxTokens: 700,
+        maxTokens: 450,
         signal: controller.signal,
         onToken: (_tok, full) => updateMessage(placeholder.id, { content: full }),
       });
