@@ -413,6 +413,7 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       }
       const code: AiErrorCode = e instanceof AiError ? e.code : "unknown";
       const detail = e instanceof AiError ? e.detail : undefined;
+      const retryAfter = e instanceof AiError ? e.retryAfter : undefined;
       // رجوع تلقائي للمحرك المحلي: المستخدم لازم ياخد رد في كل الأحوال،
       // وبعد الرد بنعرض سبب فشل الاتصال مع إعادة المحاولة.
       const local = coach
@@ -427,7 +428,7 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       );
       push(
         newMessage("assistant", t(aiErrorMessageKey(code)), {
-          error: { code, detail, retryText: userText },
+          error: { code, detail, retryText: userText, retryAfter },
         })
       );
       setBusy(false);
