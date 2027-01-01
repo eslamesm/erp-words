@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { WordBadge } from "@/components/ui/AiWordmarks";
 import { usePathname } from "next/navigation";
 import { AssistantChat } from "./AssistantChat";
 import { useT } from "@/hooks/useT";
@@ -31,7 +32,7 @@ export function AssistantWidget() {
           title={t("nav.assistant")}
           className="assistant-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-xl ring-4 ring-emerald-500/20 transition-transform hover:scale-105 active:scale-95 sm:bottom-6 sm:right-6"
         >
-          <span aria-hidden>🤖</span>
+          <WordBadge size={34} />
           <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 animate-ping rounded-full bg-emerald-400" />
           <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400" />
         </button>
@@ -46,7 +47,7 @@ export function AssistantWidget() {
           <div className="assistant-pop relative z-10 flex h-[100dvh] w-full flex-col overflow-hidden bg-slate-50 shadow-2xl dark:bg-slate-950 sm:h-[80vh] sm:max-h-[720px] sm:w-[400px] sm:rounded-3xl sm:border sm:border-slate-200 sm:dark:border-slate-800">
             <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
               <h2 className="flex items-center gap-2 font-bold">
-                <span aria-hidden>🤖</span>
+                <WordBadge size={24} />
                 {t("nav.assistant")}
               </h2>
               <button
