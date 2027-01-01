@@ -330,6 +330,8 @@ export async function aiChat(
     options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   );
 
+  // جوجل: البث بيضاعف عدد الطلبات عند أي فشل، فبنبعت طلب واحد غير متدفق.
+  const streamOk = Boolean(options.onToken) && !GOOGLE_HOST.test(baseUrl);
   let res: Response;
   try {
     res = await fetch(url, {
@@ -343,7 +345,7 @@ export async function aiChat(
         messages,
         temperature: options.temperature ?? 0.6,
         max_tokens: options.maxTokens ?? 1024,
-        ...(options.onToken ? { stream: true } : {}),
+        ...(streamOk ? { stream: true } : {}),
       }),
       signal,
     });
@@ -359,7 +361,7 @@ export async function aiChat(
     // طلب متدفق فشل في الـfetch نفسه (مش في قراءة الـstream): بعض المزوّدين
     // بيرفضوا stream من غير هيدرز CORS على الرد، فبنجرّب طلب عادي مرة واحدة
     // قبل ما نطلع الخطأ للمستخدم.
-    if (options.onToken) {
+    if (options.onToken && streamOk) {
       try {
         return await aiChat(messages, cfg, {
           signal: options.signal,
@@ -373,8 +375,8 @@ export async function aiChat(
     }
     // أخطاء الشبكة أو CORS تظهر كـ TypeError من fetch — بنحط العنوان اللي فشل
     // عشان المستخدم (وإحنا) نعرف إذا كان السبب هو العنوان مش المفتاح.
-    const reason = e instanceof Error ? e.message : "";
-    throw new AiError("network", reason ? `${url} — ${reason}` : url);
+    const reason = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    throw new AiError("network", `${url} — ${reason}`);
   }
 
   if (!res.ok) {
@@ -385,7 +387,7 @@ export async function aiChat(
   }
 
   try {
-    if (options.onToken) {
+    if (options.onToken && streamOk) {
       // إن أعاد المزوّد JSON عاديًا (لا يدعم البث) نقرأه مباشرة بدل إعادة الطلب
       // حتى لا يُستهلك رصيد المستخدم مرتين.
       const type = res.headers.get("content-type") ?? "";
