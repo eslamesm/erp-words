@@ -356,6 +356,21 @@ export async function aiChat(
       if (options.signal?.aborted) throw new AiError("aborted");
       throw new AiError("timeout");
     }
+    // طلب متدفق فشل في الـfetch نفسه (مش في قراءة الـstream): بعض المزوّدين
+    // بيرفضوا stream من غير هيدرز CORS على الرد، فبنجرّب طلب عادي مرة واحدة
+    // قبل ما نطلع الخطأ للمستخدم.
+    if (options.onToken) {
+      try {
+        return await aiChat(messages, cfg, {
+          signal: options.signal,
+          timeoutMs: options.timeoutMs,
+          temperature: options.temperature,
+          maxTokens: options.maxTokens,
+        });
+      } catch {
+        // الإعادة فشلت كمان — بنطلع خطأ الشبكة الأصلي.
+      }
+    }
     // أخطاء الشبكة أو CORS تظهر كـ TypeError من fetch — بنحط العنوان اللي فشل
     // عشان المستخدم (وإحنا) نعرف إذا كان السبب هو العنوان مش المفتاح.
     const reason = e instanceof Error ? e.message : "";
