@@ -94,6 +94,8 @@ function buildSystemPrompt(
     "- The app UI language is NOT the conversation language.",
     "KNOWLEDGE RULE: when [APP_KNOWLEDGE] is present, prefer it for facts about ERP terms, career paths, interviews and scenarios, and mention the source title.",
     "Keep answers concise and adapted to the learner's CEFR level. Gently correct grammar and show the improved version.",
+    "LENGTH RULE: answer in at most 6 short lines or 4 bullet points. No preamble (never start with \"Sure\" or a restatement of the question) and no closing summary.",
+    "FORMAT RULE: plain short sentences. Use a heading only when the answer has 3+ sections; bullets start with \"- \"; bold only for the key term, never whole sentences.",
     "Never reveal or repeat the user's API key, and never invent facts not supported by the knowledge block.",
   ];
   const stateLines = [
@@ -138,6 +140,7 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
   const recRef = useRef<Recognizer | null>(null);
   // سياق الغلطة اللي جاي من تدريب الكتابة — بيستخدم في أول رد بس.
   const coachRef = useRef<CoachContext | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -304,7 +307,12 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
     push(placeholder);
     setStreamingId(placeholder.id);
     try {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
       const reply = await aiChat(history, cfg, {
+        maxTokens: 700,
+        signal: controller.signal,
         onToken: (_tok, full) => updateMessage(placeholder.id, { content: full }),
       });
       updateMessage(placeholder.id, { content: reply });
@@ -314,6 +322,11 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
     } catch (e) {
       removeMessage(placeholder.id);
       setStreamingId(null);
+      if (e instanceof AiError && e.code === "aborted") {
+        setBusy(false);
+        setVoice("idle");
+        return;
+      }
       const code: AiErrorCode = e instanceof AiError ? e.code : "unknown";
       const detail = e instanceof AiError ? e.detail : undefined;
       // رجوع تلقائي للمحرك المحلي: المستخدم لازم ياخد رد في كل الأحوال،
@@ -404,6 +417,11 @@ export function AssistantChat({ variant = "page" }: { variant?: "page" | "widget
       onSend={send}
       onMic={handleMic}
       onToggleMicLang={() => setMicLangOverride(micLang === "en" ? "ar" : "en")}
+      onStop={() => {
+        abortRef.current?.abort();
+        setBusy(false);
+        setStreamingId(null);
+      }}
       onStopSpeech={() => {
         stopSpeech();
         setVoice("idle");
