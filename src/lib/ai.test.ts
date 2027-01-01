@@ -221,3 +221,80 @@ describe("عنوان الطلب", () => {
     );
   });
 });
+
+describe("إصلاح عنوان جوجل تلقائيًا", () => {
+  const GOOD = "https://generativelanguage.googleapis.com/v1beta/openai";
+  it("عنوان جوجل بدون مسار بيتصلّح للمسار المتوافق مع OpenAI", () => {
+    expect(normalizeBaseUrl("https://generativelanguage.googleapis.com")).toBe(GOOD);
+    expect(normalizeBaseUrl("https://generativelanguage.googleapis.com/")).toBe(GOOD);
+    expect(normalizeBaseUrl("https://generativelanguage.googleapis.com/v1beta")).toBe(GOOD);
+    expect(normalizeBaseUrl("https://generativelanguage.googleapis.com/v1")).toBe(GOOD);
+    expect(normalizeBaseUrl("https://generativelanguage.googleapis.com/v1beta/openai/")).toBe(GOOD);
+  });
+
+  it("لو المستخدم لصق عنوان الطلب النهائي، بنشيل /chat/completions المكرر", () => {
+    expect(normalizeBaseUrl(`${GOOD}/chat/completions`)).toBe(GOOD);
+  });
+
+  it("مش بيلمس مزوّد تاني", () => {
+    expect(normalizeBaseUrl("https://api.groq.com/openai/v1/")).toBe("https://api.groq.com/openai/v1");
+    expect(normalizeBaseUrl("https://openrouter.ai/api/v1")).toBe("https://openrouter.ai/api/v1");
+  });
+
+  it("aiChat بيروح على المسار الصح حتى لو الإعداد المحفوظ كان ناقص", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse("hi"));
+    await aiChat([{ role: "user", content: "x" }], {
+      baseUrl: "https://generativelanguage.googleapis.com",
+      apiKey: "k",
+      model: "gemini-helium",
+    });
+    expect(fetchSpy.mock.calls[0][0]).toBe(`${GOOD}/chat/completions`);
+  });
+
+  it("خطأ الشبكة بيوصل معاه العنوان اللي فشل عشان يتشخّص", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(
+      aiChat([{ role: "user", content: "x" }], {
+        baseUrl: "https://api.groq.com/openai/v1",
+        apiKey: "k",
+        model: "openai/gpt-oss-120b",
+      })
+    ).rejects.toMatchObject({
+      code: "network",
+      detail: expect.stringContaining("https://api.groq.com/openai/v1/chat/completions"),
+    });
+  });
+});
+
+describe("هيدرز الطلب", () => {
+  it("جوجل: Authorization + Content-Type بس، ومفيش أي هيدر خاص بمزوّد تاني", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse("hi"));
+    await aiChat([{ role: "user", content: "x" }], {
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      apiKey: "k-google",
+      model: "gemini-helium",
+    });
+    const init = fetchSpy.mock.calls[0][1] as RequestInit;
+    const headers = init.headers as Record<string, string>;
+    expect(Object.keys(headers).map((h) => h.toLowerCase()).sort()).toEqual([
+      "authorization",
+      "content-type",
+    ]);
+    expect(headers.Authorization).toBe("Bearer k-google");
+    expect(headers["Content-Type"]).toBe("application/json");
+  });
+
+  it("مفيش HTTP-Referer ولا X-Title ولا X-OpenRouter-Title في أي طلب (حتى OpenRouter)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse("hi"));
+    await aiChat([{ role: "user", content: "x" }], {
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: "k-or",
+      model: "google/gemma-4-31b-it:free",
+    });
+    const init = fetchSpy.mock.calls[0][1] as RequestInit;
+    const names = Object.keys(init.headers as Record<string, string>).map((h) => h.toLowerCase());
+    for (const banned of ["http-referer", "x-title", "x-openrouter-title", "referer"]) {
+      expect(names).not.toContain(banned);
+    }
+  });
+});
