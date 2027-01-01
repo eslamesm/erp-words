@@ -251,6 +251,22 @@ describe("إصلاح عنوان جوجل تلقائيًا", () => {
     expect(fetchSpy.mock.calls[0][0]).toBe(`${GOOD}/chat/completions`);
   });
 
+  it("جوجل: طلب واحد غير متدفق حتى لو فيه onToken", async () => {
+    const calls: RequestInit[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
+      calls.push(init as RequestInit);
+      return okResponse("مرحبا");
+    });
+    const reply = await aiChat(
+      [{ role: "user", content: "x" }],
+      { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "k", model: "gemini-helium" },
+      { onToken: () => {} }
+    );
+    expect(reply).toBe("مرحبا");
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0].body)).stream).toBeUndefined();
+  });
+
   it("خطأ الشبكة بيوصل معاه العنوان اللي فشل عشان يتشخّص", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(
@@ -311,7 +327,7 @@ describe("فشل الطلب المتدفق", () => {
     const tokens: string[] = [];
     const reply = await aiChat(
       [{ role: "user", content: "x" }],
-      { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "k", model: "gemini-helium" },
+      { baseUrl: "https://openrouter.ai/api/v1", apiKey: "k", model: "google/gemma-4-31b-it:free" },
       { onToken: (t) => tokens.push(t) }
     );
     expect(reply).toBe("مرحبا");
@@ -327,7 +343,7 @@ describe("فشل الطلب المتدفق", () => {
     await expect(
       aiChat(
         [{ role: "user", content: "x" }],
-        { baseUrl: "https://api.groq.com/openai/v1", apiKey: "k", model: "openai/gpt-oss-120b" },
+        { baseUrl: "https://openrouter.ai/api/v1", apiKey: "k", model: "google/gemma-4-31b-it:free" },
         { onToken: () => {} }
       )
     ).rejects.toMatchObject({ code: "network" });
