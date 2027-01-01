@@ -18,8 +18,8 @@ export const AI_PRESETS: AiPreset[] = [
     label: "Google AI Studio · Free",
     // OpenAI compatibility: https://ai.google.dev/gemini-api/docs/openai
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    // gemini-helium هو موديل جوجل الحالي المتاح في الطبقة المجانية.
-    model: "gemini-helium",
+    // gemini-3.5-flash-lite افتراضي: من المتاحين في الطبقة المجانية وحدوده أوسع من helium.
+    model: "gemini-3.5-flash-lite",
     keysUrl: "https://aistudio.google.com/apikey",
   },
   {
@@ -84,11 +84,11 @@ export interface ModelOption {
 
 export const MODEL_OPTIONS: Record<string, ModelOption[]> = {
   gemini: [
+    { id: "gemini-3.5-flash-lite", free: true, faster: true },
     { id: "gemini-helium", free: true },
     { id: "gemini-4-hydrogen", free: true },
     { id: "gemini-3.8-flash", free: true },
     { id: "gemini-3.6-flash", free: true },
-    { id: "gemini-3.5-flash-lite", free: true, faster: true },
     { id: "gemini-3.1-flash-lite", free: true },
     { id: "gemini-3-flash-preview", free: true },
     { id: "gemini-4-carbon", free: false },
