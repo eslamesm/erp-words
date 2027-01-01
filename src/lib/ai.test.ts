@@ -298,3 +298,38 @@ describe("هيدرز الطلب", () => {
     }
   });
 });
+
+describe("فشل الطلب المتدفق", () => {
+  it("لو stream رمى TypeError من الـfetch، بيعيد الطلب بدون stream وينجح", async () => {
+    const calls: RequestInit[] = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      calls.push(init as RequestInit);
+      const body = JSON.parse(String((init as RequestInit).body ?? "{}"));
+      if (body.stream) throw new TypeError("Failed to fetch");
+      return okResponse("مرحبا");
+    });
+    const tokens: string[] = [];
+    const reply = await aiChat(
+      [{ role: "user", content: "x" }],
+      { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "k", model: "gemini-helium" },
+      { onToken: (t) => tokens.push(t) }
+    );
+    expect(reply).toBe("مرحبا");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const first = JSON.parse(String(calls[0].body));
+    const second = JSON.parse(String(calls[1].body));
+    expect(first.stream).toBe(true);
+    expect(second.stream).toBeUndefined();
+  });
+
+  it("لو الاتنين فشلوا، بيطلع خطأ شبكة فيه العنوان", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(
+      aiChat(
+        [{ role: "user", content: "x" }],
+        { baseUrl: "https://api.groq.com/openai/v1", apiKey: "k", model: "openai/gpt-oss-120b" },
+        { onToken: () => {} }
+      )
+    ).rejects.toMatchObject({ code: "network" });
+  });
+});
