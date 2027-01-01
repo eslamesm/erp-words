@@ -63,6 +63,12 @@ function fmtTime(ts: number): string {
   }
 }
 
+function formatWait(seconds: number): string {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))}s`;
+  const m = Math.round(seconds / 60);
+  return m < 60 ? `${m}m` : `${Math.round(m / 60)}h`;
+}
+
 export function ChatScreen(props: ChatScreenProps) {
   const {
     variant, aiReady, messages, busy, streamingId, speakingId, voice, micError, chips, rated,
@@ -228,8 +234,18 @@ export function ChatScreen(props: ChatScreenProps) {
               <div key={m.id} className="msg msg--error" role="alert">
                 <div style={{ fontWeight: 600 }}>{t("assist.errTitle")}</div>
                 <p style={{ margin: "4px 0 0" }}>{m.content}</p>
+                {m.error.code === "rate_limit" && (
+                  <p style={{ margin: "4px 0 0", fontSize: ".8rem", fontWeight: 600 }}>
+                    {m.error.retryAfter
+                      ? t("assist.rateLimitWait", { t: formatWait(m.error.retryAfter) })
+                      : t("assist.rateLimitDaily")}
+                  </p>
+                )}
                 {m.error.detail && <p style={{ margin: "4px 0 0", fontSize: ".75rem", opacity: 0.85 }}>{m.error.detail}</p>}
                 <div className="msg__actions">
+                  {m.error.code === "rate_limit" && (
+                    <button onClick={() => onOpenSettings()}>{t("assist.tryAnotherModel")}</button>
+                  )}
                   <button onClick={() => onRetry(m, false)}>{t("assist.retry")}</button>
                   <button onClick={() => onRetry(m, true)}>{t("assist.useOffline")}</button>
                   <button onClick={onOpenSettings}>{t("assist.settingsLink")}</button>
