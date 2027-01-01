@@ -1,0 +1,10 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "batch1-preview": false,
+      "phase-12-preview": false,
+      "phase-14-1b-secure-admin": false,
+      "phase-14-1c-next-16-4-3": false
+    }
+  }
+}
