@@ -91,6 +91,14 @@ export function ChatScreen(props: ChatScreenProps) {
       {variant === "widget" ? (
         <div className="flex items-center justify-between">
           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${aiReady ? "bg-sky-600" : "bg-slate-500"}`}>{badge}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <button
+            onClick={() => props.onOpenHistory?.()}
+            className="rounded-lg border px-3 py-1 text-xs font-semibold"
+            style={{ borderColor: "var(--border)", color: "var(--muted)", background: "transparent" }}
+          >
+            {t("assist.history")}
+          </button>
           <button
             onClick={onNewTopic}
             className="rounded-lg border px-3 py-1 text-xs font-semibold"
@@ -98,6 +106,7 @@ export function ChatScreen(props: ChatScreenProps) {
           >
             {t("assist.newTopic")}
           </button>
+          </span>
         </div>
       ) : (
         <header className="chat__head" style={{ position: "relative" }}>
