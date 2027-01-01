@@ -36,6 +36,21 @@ function pathOptions(isArabic: boolean): AssistantOption[] {
 export interface AssistantRuntime {
   /** المسار المهني المختار (يُمرَّر من الواجهة) لاستخدامه في التدريب. */
   pathId?: string;
+  /** هل المساعد الذكي (BYOK) مفعّل؟ لو لأ، الردود الاحتياطية بتقول كده صريح. */
+  aiEnabled?: boolean;
+}
+
+/** رد واضح لما المساعد الذكي مش مفعّل: بيقول إيه المتاح محليًا وإزاي يفعّله. */
+function aiOffReply(isArabic: boolean): AssistantReply {
+  return {
+    text: isArabic
+      ? "المساعد الذكي مش مفعّل، فمش قادر أجاوب على الأسئلة العامة. أقدر أشتغل على بيانات التطبيق بس: شرح كلمات القاموس، تصحيح الجمل، تدريب المقابلة، والمراجعة.\n\nفعّله من الإعدادات (مفتاح API بتاعك) عشان أجاوب على أي سؤال."
+      : "The AI assistant isn't activated, so I can't answer general questions. I can work with the app's own data: explaining dictionary words, correcting sentences, interview practice and review.\n\nTurn it on from Settings (with your own API key) so I can answer anything.",
+    options: [
+      { label: isArabic ? "افتح الإعدادات" : "Open Settings", value: "settings:open" },
+      { label: isArabic ? "اشرح كلمة" : "Explain a word", value: isArabic ? "اشرح invoice" : "Explain invoice" },
+    ],
+  };
 }
 
 function askRoleText(isArabic: boolean): string {
@@ -352,6 +367,8 @@ export function assistantRespond(user: string, runtime: AssistantRuntime = {}): 
     const term = stripKeyword(q, ["explain", "what is", "define", "meaning of", "اشرح", "ما معنى", "معنى"]);
     const w = findWord(term);
     if (w) return withChips({ text: wordToText(w, isArabic), wordIds: [w.id] });
+    // كلمة مش في القاموس: لو المساعد الذكي مش مفعّل، الأمانة إننا نقول كده بدل «مش لاقيها».
+    if (runtime.aiEnabled === false) return withChips(aiOffReply(isArabic));
     return withChips({
       text: isArabic
         ? "لم أجد هذه الكلمة في المفردات. جرّب كلمة ERP أخرى، أو اكتبها بالإنجليزية."
@@ -508,6 +525,7 @@ export function assistantRespond(user: string, runtime: AssistantRuntime = {}): 
   }
 
   // رد افتراضي
+  if (runtime.aiEnabled === false) return withChips(aiOffReply(isArabic));
   const hintAr = "لا توجد نتيجة مطابقة في بيانات التطبيق. أستطيع: شرح الكلمات، تدريب المقابلات، تصحيح أخطائك، الكتابة المهنية (بريد/تقرير)، المراجعة الذكية، وكلمة عشوائية.";
   const hintEn = "No matching result in app data. I can: explain words, practice interviews, correct your mistakes, professional writing (email/report), smart revision, and a random word.";
   return withChips({
