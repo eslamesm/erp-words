@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { Logo } from "./Logo";
 import { IconBack } from "./icons";
 import { DICTS } from "@/lib/i18n";
@@ -27,7 +28,13 @@ export function AboutScreen({ version, onBack }: { version: string; onBack: () =
           {ar && en && <hr />}
           {en && <p className="about__en" style={{ margin: 0 }} lang="en" dir="ltr">{en}</p>}
         </section>
+        <p className="legal__free">{t("legal.freeBadge")}</p>
         <p className="about__ver">{t("about.versionLabel")} {version}</p>
+        <div className="legal__links">
+          <Link href="/privacy">{t("footer.privacy")}</Link>
+          <span aria-hidden>·</span>
+          <Link href="/terms">{t("footer.terms")}</Link>
+        </div>
       </div>
     </div>
   );
