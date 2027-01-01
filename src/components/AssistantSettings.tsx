@@ -158,7 +158,7 @@ export function AssistantSettings() {
             >
               {modelOptions.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {`${m.id} — ${m.free ? t("set.aiModelFree") : t("set.aiModelPaid")}`}
+                  {`${m.id} — ${m.free ? t("set.aiModelFree") : t("set.aiModelPaid")}${m.faster ? " · " + t("set.aiModelFaster") : ""}`}
                 </option>
               ))}
               <option value={CUSTOM}>{t("set.aiModelCustom")}</option>
