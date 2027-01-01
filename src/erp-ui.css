@@ -226,3 +226,29 @@
   .erp-app { max-width: 720px; }
   .nav { max-width: 720px; }
 }
+
+/* ---------- Legal pages (privacy / terms) ---------- */
+.legal { gap: 12px; }
+.legal__head { display: flex; flex-direction: column; gap: 8px; }
+.legal__title { margin: 0; font-size: 1.35rem; font-weight: 800; color: var(--navy); }
+.legal__langs { display: inline-flex; gap: 6px; align-self: flex-start; background: var(--tint); border-radius: var(--radius-pill); padding: 4px; }
+.legal__lang { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 700; padding: 6px 14px; border-radius: var(--radius-pill); cursor: pointer; min-height: 36px; }
+.legal__lang.is-active { background: var(--card); color: var(--navy); box-shadow: var(--shadow); }
+.legal__free { margin: 0; display: inline-block; align-self: flex-start; background: #d1fae5; color: #047857; border-radius: var(--radius-pill); padding: 4px 12px; font-size: .78rem; font-weight: 700; }
+.dark .legal__free, :root[data-theme="dark"] .legal__free { background: #064e3b55; color: #6ee7b7; }
+.legal__updated { margin: 0; color: var(--muted); font-size: .75rem; }
+.legal__intro { margin: 0; line-height: 1.85; font-size: .92rem; }
+.legal__card { background: var(--tint); border-radius: var(--radius-card); padding: 14px 16px; line-height: 1.85; font-size: .9rem; }
+.legal__card h2 { margin: 0 0 6px; font-size: .98rem; color: var(--navy); }
+.legal__card p { margin: 0 0 8px; }
+.legal__card p:last-child { margin-bottom: 0; }
+.legal__card ul { margin: 0; padding-inline-start: 1.2em; }
+.legal__card li { margin: 4px 0; }
+.legal__links { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 4px 0 12px; font-size: .85rem; }
+.legal__links a { color: var(--blue); font-weight: 700; }
+
+/* ---------- Assistant "not activated" note ---------- */
+.msg--note { align-self: stretch; max-width: 100%; background: var(--tint); border: 1px solid var(--border); color: var(--text); font-size: .85rem; line-height: 1.7; }
+.msg--note strong { color: var(--navy); }
+.msg--note .msg__actions { margin-top: 8px; }
+.msg--note .msg__actions button { border-color: var(--blue); color: var(--blue); }
