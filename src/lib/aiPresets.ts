@@ -78,6 +78,8 @@ export function configFromPreset(preset: AiPreset, apiKey = ""): AiConfig {
 export interface ModelOption {
   id: string;
   free: boolean;
+  /** أسرع من غيره عند نفس المزوّد (بيتعرض بعلامة «أسرع») */
+  faster?: boolean;
 }
 
 export const MODEL_OPTIONS: Record<string, ModelOption[]> = {
@@ -86,7 +88,7 @@ export const MODEL_OPTIONS: Record<string, ModelOption[]> = {
     { id: "gemini-4-hydrogen", free: true },
     { id: "gemini-3.8-flash", free: true },
     { id: "gemini-3.6-flash", free: true },
-    { id: "gemini-3.5-flash-lite", free: true },
+    { id: "gemini-3.5-flash-lite", free: true, faster: true },
     { id: "gemini-3.1-flash-lite", free: true },
     { id: "gemini-3-flash-preview", free: true },
     { id: "gemini-4-carbon", free: false },
