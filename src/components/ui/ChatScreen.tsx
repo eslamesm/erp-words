@@ -4,6 +4,7 @@ import React from "react";
 import { LogoMark } from "./Logo";
 import { IconMore, IconKeyboard, IconMic, IconSend } from "./icons";
 import { useT } from "@/hooks/useT";
+import { RichText } from "./RichText";
 import type { AssistantChip, AssistantMessage, AssistantOption } from "@/lib/assistant";
 import type { Rating } from "@/types";
 
@@ -35,6 +36,7 @@ export interface ChatScreenProps {
   onMic: () => void;
   onToggleMicLang: () => void;
   onStopSpeech: () => void;
+  onStop?: () => void;
   onSpeak: (m: AssistantMessage) => void;
   onRate: (m: AssistantMessage, r: Rating) => void;
   onOption: (o: AssistantOption) => void;
@@ -60,6 +62,11 @@ export function ChatScreen(props: ChatScreenProps) {
   } = props;
   const { t } = useT();
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [copied, setCopiedState] = React.useState<string | null>(null);
+  const setCopied = (id: string | null) => {
+    setCopiedState(id);
+    if (id) setTimeout(() => setCopiedState((cur) => (cur === id ? null : cur)), 1500);
+  };
   const endRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -67,6 +74,7 @@ export function ChatScreen(props: ChatScreenProps) {
   }, [messages.length, busy]);
 
   const badge = aiReady ? t("assist.aiBadge") : t("assist.offlineBadge");
+  const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant" && !m.error)?.id;
 
   return (
     <div className={`erp-app erp-app--embed ${variant === "widget" ? "flex h-full min-h-0 flex-col" : "chat-screen flex min-h-0 flex-1 flex-col"}`}>
@@ -120,6 +128,7 @@ export function ChatScreen(props: ChatScreenProps) {
         )}
 
         {messages.map((m) => {
+          const isLastAssistant = m.id === lastAssistantId;
           if (m.error) {
             return (
               <div key={m.id} className="msg msg--error" role="alert">
@@ -142,10 +151,36 @@ export function ChatScreen(props: ChatScreenProps) {
               <LogoMark size={32} />
               <div style={{ display: "flex", flexDirection: "column", maxWidth: "85%" }}>
                 <div className="msg msg--ai">
-                  {m.content || (m.id === streamingId ? "…" : "")}
+                  {m.content ? (
+                    <RichText text={m.content} />
+                  ) : m.id === streamingId ? (
+                    <span className="typing" aria-label="typing"><span /><span /><span /></span>
+                  ) : (
+                    ""
+                  )}
                   <time>{fmtTime(m.ts)}</time>
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 }}>
+                  {m.content && !m.error && (
+                    <div className="msg__tools">
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(m.content).then(
+                            () => setCopied(m.id),
+                            () => setCopied(null)
+                          );
+                        }}
+                        aria-label={copied === m.id ? "copied" : "copy"}
+                      >
+                        {copied === m.id ? "✓ تم النسخ" : "نسخ"}
+                      </button>
+                      {isLastAssistant && (
+                        <button onClick={() => onRetry(m, false)} aria-label="regenerate">
+                          أعد التوليد
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <button
                     onClick={() => onSpeak(m)}
                     title={t("assist.speak")}
@@ -236,7 +271,11 @@ export function ChatScreen(props: ChatScreenProps) {
             {micLang}
           </button>
         </div>
-        {input.trim() ? (
+        {busy ? (
+          <button type="button" className="mic" aria-label="stop" onClick={() => props.onStop?.()} title="إيقاف">
+            <span style={{ display: "block", width: 14, height: 14, borderRadius: 3, background: "#fff" }} />
+          </button>
+        ) : input.trim() ? (
           <button type="submit" className="mic" aria-label={t("assist.send")} disabled={busy}><IconSend /></button>
         ) : (
           <button type="button" className="mic" aria-label={t("assist.listen")} onClick={onMic}><IconMic /></button>
