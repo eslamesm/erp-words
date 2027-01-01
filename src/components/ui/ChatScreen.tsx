@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { LogoMark } from "./Logo";
+import { WordBadge } from "./AiWordmarks";
 import { IconMore, IconKeyboard, IconMic, IconSend } from "./icons";
 import { useT } from "@/hooks/useT";
 import { RichText } from "./RichText";
@@ -37,6 +37,15 @@ export interface ChatScreenProps {
   onToggleMicLang: () => void;
   onStopSpeech: () => void;
   onStop?: () => void;
+  historyOpen?: boolean;
+  sessions?: import("@/lib/chatHistory").ChatSession[];
+  historyWarn?: boolean;
+  onOpenHistory?: () => void;
+  onCloseHistory?: () => void;
+  onOpenSession?: (id: string) => void;
+  onRenameSession?: (id: string, title: string) => void;
+  onDeleteSession?: (id: string) => void;
+  onClearSessions?: () => void;
   onSpeak: (m: AssistantMessage) => void;
   onRate: (m: AssistantMessage, r: Rating) => void;
   onOption: (o: AssistantOption) => void;
@@ -92,7 +101,7 @@ export function ChatScreen(props: ChatScreenProps) {
         </div>
       ) : (
         <header className="chat__head" style={{ position: "relative" }}>
-          <LogoMark size={36} />
+          <WordBadge size={34} />
           <div className="title"><b>ERP Words</b><small>{t("ui.chat.subtitle")}</small></div>
           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${aiReady ? "bg-sky-600" : "bg-slate-500"}`}>{badge}</span>
           <button className="icon-btn" aria-label="Menu" onClick={() => setMenuOpen((v) => !v)}><IconMore /></button>
@@ -104,6 +113,9 @@ export function ChatScreen(props: ChatScreenProps) {
               <button className="drawer__item" style={{ minHeight: 40 }} onClick={() => { setMenuOpen(false); onNewTopic(); }}>
                 {t("assist.newTopic")}
               </button>
+              <button className="drawer__item" style={{ minHeight: 40 }} onClick={() => { setMenuOpen(false); props.onOpenHistory?.(); }}>
+                {t("assist.history")}
+              </button>
               <button className="drawer__item" style={{ minHeight: 40 }} onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
                 {t("assist.settingsLink")}
               </button>
@@ -112,12 +124,85 @@ export function ChatScreen(props: ChatScreenProps) {
         </header>
       )}
 
+      {props.historyOpen && (
+        <div
+          role="dialog"
+          aria-label={t("assist.history")}
+          style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 60, display: "flex", alignItems: "flex-end" }}
+          onClick={() => props.onCloseHistory?.()}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%", maxHeight: "78vh", overflowY: "auto", background: "var(--card)", borderStartStartRadius: 18, borderStartEndRadius: 18, padding: 14, boxShadow: "0 -8px 30px rgba(15,23,42,.25)" }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+              <b style={{ flex: 1 }}>{t("assist.history")}</b>
+              <button className="msg__tools" style={{ display: "contents" }} />
+              {(props.sessions?.length ?? 0) > 0 && (
+                <button
+                  onClick={() => {
+                    if (window.confirm(t("assist.confirmClear"))) props.onClearSessions?.();
+                  }}
+                  style={{ border: "1px solid var(--border)", background: "transparent", color: "#dc2626", borderRadius: 999, padding: "5px 10px", fontSize: ".74rem", cursor: "pointer" }}
+                >
+                  {t("assist.clearAll")}
+                </button>
+              )}
+              <button onClick={() => props.onCloseHistory?.()} aria-label="close" style={{ border: 0, background: "transparent", color: "var(--muted)", fontSize: "1.1rem", cursor: "pointer" }}>×</button>
+            </div>
+            {props.historyWarn && (
+              <div style={{ background: "#fef3c7", color: "#92400e", borderRadius: 10, padding: "6px 10px", fontSize: ".74rem", marginBottom: 8 }}>
+                {t("assist.historyWarn")}
+              </div>
+            )}
+            {!props.sessions || props.sessions.length === 0 ? (
+              <p style={{ color: "var(--muted)", fontSize: ".85rem" }}>{t("assist.historyEmpty")}</p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {props.sessions.map((s) => (
+                  <div key={s.id} style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 10, display: "flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      onClick={() => props.onOpenSession?.(s.id)}
+                      style={{ flex: 1, textAlign: "start", border: 0, background: "transparent", cursor: "pointer", color: "inherit", font: "inherit" }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: ".9rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.title}</div>
+                      <div style={{ fontSize: ".72rem", color: "var(--muted)", marginTop: 2 }}>
+                        {new Date(s.updatedAt).toLocaleDateString()} · {t("assist.msgCount", { n: String(s.messages.length) })}
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => {
+                        const name = window.prompt(t("assist.rename"), s.title);
+                        if (name) props.onRenameSession?.(s.id, name);
+                      }}
+                      aria-label={t("assist.rename")}
+                      style={{ border: "1px solid var(--border)", background: "transparent", borderRadius: 999, padding: "4px 8px", fontSize: ".72rem", cursor: "pointer", color: "var(--muted)" }}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (window.confirm(t("assist.confirmDelete"))) props.onDeleteSession?.(s.id);
+                      }}
+                      aria-label={t("assist.delete")}
+                      style={{ border: "1px solid var(--border)", background: "transparent", borderRadius: 999, padding: "4px 8px", fontSize: ".72rem", cursor: "pointer", color: "#dc2626" }}
+                    >
+                      🗑
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* الجسم */}
       <div className="chat__body flex-1 min-h-0" role="log" aria-live="polite">
         {messages.length === 0 && (
           <>
             <div className="row-ai">
-              <LogoMark size={32} />
+              <WordBadge size={30} />
               <div className="msg msg--ai">{t("ui.chat.greeting")}</div>
             </div>
             <div style={{ margin: "auto", maxWidth: 360, textAlign: "center", color: "var(--muted)", fontSize: ".85rem" }}>
@@ -148,7 +233,7 @@ export function ChatScreen(props: ChatScreenProps) {
           }
           return (
             <div key={m.id} className="row-ai" style={{ flexDirection: "row" }}>
-              <LogoMark size={32} />
+              <WordBadge size={30} />
               <div style={{ display: "flex", flexDirection: "column", maxWidth: "85%" }}>
                 <div className="msg msg--ai">
                   {m.content ? (
@@ -224,7 +309,7 @@ export function ChatScreen(props: ChatScreenProps) {
 
         {busy && !streamingId && (
           <div className="row-ai">
-            <LogoMark size={32} />
+            <WordBadge size={30} />
             <div className="msg msg--ai">{voice === "transcribing" ? t("assist.voiceTranscribing") : t("assist.thinking")}</div>
           </div>
         )}
