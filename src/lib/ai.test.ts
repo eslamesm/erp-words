@@ -6,6 +6,7 @@ import {
   migrateRetiredModel,
   normalizeBaseUrl,
   normalizeModel,
+  retrySecondsFrom,
   testConnection,
   type AiConfig,
 } from "@/lib/ai";
@@ -180,8 +181,8 @@ describe("testConnection", () => {
 describe("migrateRetiredModel", () => {
   it("بيصلّح الموديلات المقفولة عند جوجل وOpenRouter وGroq", () => {
     const google = "https://generativelanguage.googleapis.com/v1beta/openai";
-    expect(migrateRetiredModel(google, "gemini")).toBe("gemini-helium");
-    expect(migrateRetiredModel(google, "gemini-2.5-flash")).toBe("gemini-helium");
+    expect(migrateRetiredModel(google, "gemini")).toBe("gemini-3.5-flash-lite");
+    expect(migrateRetiredModel(google, "gemini-2.5-flash")).toBe("gemini-3.5-flash-lite");
     expect(migrateRetiredModel(google, "gemini-helium")).toBe("gemini-helium");
     const or = "https://openrouter.ai/api/v1";
     expect(migrateRetiredModel(or, "meta-llama/llama-3.3-70b-instruct:free")).toBe("google/gemma-4-31b-it:free");
@@ -347,5 +348,31 @@ describe("فشل الطلب المتدفق", () => {
         { onToken: () => {} }
       )
     ).rejects.toMatchObject({ code: "network" });
+  });
+});
+
+describe("مدة الانتظار عند 429", () => {
+  const mk = (headers: Record<string, string>) => new Response("{}", { status: 429, headers });
+
+  it("بيقرأ هيدر Retry-After بالثواني", () => {
+    expect(retrySecondsFrom(mk({ "retry-after": "42" }), "")).toBe(42);
+  });
+
+  it("بيقرأ retryDelay من رد جوجل", () => {
+    const detail = JSON.stringify({ error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "27s" }] } });
+    expect(retrySecondsFrom(mk({}), detail)).toBe(27);
+  });
+
+  it("بيرجّع undefined لو مفيش أي إشارة", () => {
+    expect(retrySecondsFrom(mk({}), "quota exceeded")).toBeUndefined();
+  });
+
+  it("aiChat بيرفع 429 ومعاه المدة", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "quota" } }), { status: 429, headers: { "retry-after": "30" } })
+    );
+    await expect(
+      aiChat([{ role: "user", content: "x" }], { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "k", model: "gemini-3.5-flash-lite" })
+    ).rejects.toMatchObject({ code: "rate_limit", retryAfter: 30 });
   });
 });
