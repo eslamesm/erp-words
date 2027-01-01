@@ -214,6 +214,15 @@ export function ChatScreen(props: ChatScreenProps) {
 
       {/* الجسم */}
       <div className="chat__body flex-1 min-h-0" role="log" aria-live="polite">
+        {!aiReady && (
+          <div className="msg msg--note" role="status">
+            <strong>{t("assist.aiOffTitle")}</strong>
+            <p style={{ margin: "4px 0 0" }}>{t("assist.aiOffBody")}</p>
+            <div className="msg__actions">
+              <button onClick={onOpenSettings}>{t("assist.aiOffCta")}</button>
+            </div>
+          </div>
+        )}
         {messages.length === 0 && (
           <>
             <div className="row-ai">
