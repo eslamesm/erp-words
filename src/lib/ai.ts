@@ -65,6 +65,7 @@ export interface AiConfig {
 
 export type AiErrorCode =
   | "not_configured"
+  | "bad_url"
   | "unauthorized"
   | "payment"
   | "rate_limit"
@@ -127,9 +128,38 @@ export function normalizeModel(baseUrl: string, model: string): string {
   return m;
 }
 
-/** ينظّف عنوان الـ Base URL من المسافات والشرطة المائلة الأخيرة. */
+/**
+ * عنوان جوجل المتوافق مع OpenAI لازم يكون /v1beta/openai. أي مسار تاني (أو بدون
+ * مسار) بيرجع 404 من غير هيدرز CORS، والمتصفح بيوريه للمستخدم كأنه خطأ شبكة.
+ */
+const GOOGLE_HOST = /^(https?:\/\/[^/]*generativelanguage\.googleapis\.com)(\/.*)?$/i;
+export const GOOGLE_OPENAI_PATH = "/v1beta/openai";
+
+/** ينظّف عنوان الـ Base URL ويصلّح المسارات المعروفة الغلط (خصوصًا جوجل). */
 export function normalizeBaseUrl(baseUrl: string): string {
-  return (baseUrl || "").trim().replace(/\/+$/, "");
+  let clean = (baseUrl || "").trim().replace(/\/+$/, "");
+  if (!clean) return clean;
+  // لو المستخدم لصق عنوان الطلب النهائي نفسه، نشيل /chat/completions المكرر.
+  clean = clean.replace(/\/chat\/completions$/i, "");
+  const google = clean.match(GOOGLE_HOST);
+  if (google) {
+    const path = (google[2] || "").replace(/\/+$/, "").toLowerCase();
+    if (path !== GOOGLE_OPENAI_PATH) return `${google[1]}${GOOGLE_OPENAI_PATH}`;
+    return `${google[1]}${GOOGLE_OPENAI_PATH}`;
+  }
+  return clean;
+}
+
+/** هل العنوان شكل مزوّد معروف بس بمسار غلط؟ (نستعمله لرسالة خطأ واضحة قبل الطلب) */
+export function isWrongProviderPath(baseUrl: string): boolean {
+  const clean = (baseUrl || "").trim().replace(/\/+$/, "");
+  if (!clean) return false;
+  const google = clean.match(GOOGLE_HOST);
+  if (google) {
+    const path = (google[2] || "").replace(/\/+$/, "").toLowerCase();
+    return path !== GOOGLE_OPENAI_PATH;
+  }
+  return false;
 }
 
 export function readAiConfig(): AiConfig {
@@ -138,13 +168,23 @@ export function readAiConfig(): AiConfig {
     const raw = window.localStorage.getItem(KEY_AI);
     if (!raw) return DEFAULT_AI;
     const parsed = JSON.parse(raw) as Partial<AiConfig>;
-    const baseUrl = parsed.baseUrl?.trim() || DEFAULT_AI.baseUrl;
+    const storedUrl = parsed.baseUrl?.trim() || DEFAULT_AI.baseUrl;
+    // إصلاح تلقائي عند التحميل: عنوان قديم محفوظ بيتصلّح من غير ما المستخدم يدوس حاجة.
+    const baseUrl = normalizeBaseUrl(storedUrl) || DEFAULT_AI.baseUrl;
     const model = migrateRetiredModel(baseUrl, parsed.model?.trim() || DEFAULT_AI.model);
-    return {
+    const cfg: AiConfig = {
       baseUrl,
       apiKey: parsed.apiKey?.trim() || "",
       model,
     };
+    if (baseUrl !== storedUrl) {
+      try {
+        window.localStorage.setItem(KEY_AI, JSON.stringify(cfg));
+      } catch {
+        // التخزين غير متاح
+      }
+    }
+    return cfg;
   } catch {
     return DEFAULT_AI;
   }
@@ -283,6 +323,8 @@ export async function aiChat(
   const baseUrl = normalizeBaseUrl(cfg.baseUrl);
   const model = normalizeModel(baseUrl, cfg.model);
   const url = `${baseUrl}/chat/completions`;
+  // مسار معروف غلط: نقوله للمستخدم صريح بدل ما نستنى 404/CORS مبهم.
+  if (isWrongProviderPath(baseUrl)) throw new AiError("bad_url", url);
   const { signal, cleanup } = combinedSignal(
     options.signal,
     options.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -314,8 +356,10 @@ export async function aiChat(
       if (options.signal?.aborted) throw new AiError("aborted");
       throw new AiError("timeout");
     }
-    // أخطاء الشبكة أو CORS تضهر كـ TypeError من fetch.
-    throw new AiError("network", e instanceof Error ? e.message : undefined);
+    // أخطاء الشبكة أو CORS تظهر كـ TypeError من fetch — بنحط العنوان اللي فشل
+    // عشان المستخدم (وإحنا) نعرف إذا كان السبب هو العنوان مش المفتاح.
+    const reason = e instanceof Error ? e.message : "";
+    throw new AiError("network", reason ? `${url} — ${reason}` : url);
   }
 
   if (!res.ok) {
