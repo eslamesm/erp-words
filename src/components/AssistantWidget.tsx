@@ -4,13 +4,17 @@ import { useEffect, useState } from "react";
 import { WordBadge } from "@/components/ui/AiWordmarks";
 import { usePathname } from "next/navigation";
 import { AssistantChat } from "./AssistantChat";
+import { useProgress } from "@/hooks/useProgress";
 import { useT } from "@/hooks/useT";
 
 // أيقونة المساعد العائمة: زر متحرك يفتح لوحة المحادثة، مناسبة للهاتف والحاسوب.
 export function AssistantWidget() {
   const pathname = usePathname();
   const { t } = useT();
+  const { profile } = useProgress();
   const [open, setOpen] = useState(false);
+  // الفوتر ظاهر في الشاشة؟ لو آه بنخفي الزر العائم عشان ما يغطيش روابط الخصوصية والشروط.
+  const [footerVisible, setFooterVisible] = useState(false);
 
   // إغلاق تلقائي عند تغيير الصفحة، وعدم الظهور في صفحة المساعد المخصّصة.
   useEffect(() => {
@@ -18,21 +22,54 @@ export function AssistantWidget() {
     return () => clearTimeout(id);
   }, [pathname]);
 
-  // إخفاء الزر العائم في الشاشات اللي فيها خيارات أو أزرار في آخر الشاشة،
-  // لأنه كان بيغطي الخيار الرابع في الاختبار وزر «التالي» في تدريب النطق ومربع الإجابة في تدريب الكتابة.
-  const HIDE_ON = ["/assistant", "/quiz", "/daily", "/pronounce", "/dictation", "/learn", "/write", "/settings"];
-  if (HIDE_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
+  // مراقبة الفوتر: أول ما يبان في الشاشة، الزر العائم يختفي فما يغطيش لينكاته.
+  // فحص مباشر على scroll/resize + إعادة فحص بعد تحميل الصور (مشتمدش على IntersectionObserver لوحده).
+  useEffect(() => {
+    const check = () => {
+      const el = document.getElementById("site-footer");
+      if (!el) {
+        setFooterVisible(false);
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      setFooterVisible(r.top < window.innerHeight && r.bottom > 0);
+    };
+    const raf = requestAnimationFrame(check);
+    const timers = [setTimeout(check, 600), setTimeout(check, 1500)];
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    ro?.observe(document.body);
+    return () => {
+      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+      ro?.disconnect();
+    };
+  }, [pathname]);
+
+  // الزر العائم بيظهر في الشاشات الرئيسية بس، اللي فيها مساحة كفاية.
+  // الشاشات اللي فيها خيارات إجابة أو أزرار أو قوائم كثيفة (اختبار، تدريب، كتابة، نطق،
+  // كلمات، ألعاب، مسارات، إعدادات…) بيختفي فيها، عشان ما يغطيش أي عنصر تفاعلي.
+  const SHOW_ON = ["/", "/path", "/achievements", "/progress"];
+  if (!SHOW_ON.includes(pathname)) return null;
+
+  // شاشات أول تشغيل واختبار تحديد المستوى: مفيش زر عائم فوق خيارات الإجابة.
+  // وآخر الصفحة (الفوتر ظاهر): نخفيه بدل ما يغطي اللينكات.
+  // الإخفاء بيخص الزر بس — لو المحادثة مفتوحة بتفضل مفتوحة.
+  const hideButton = !profile || footerVisible;
 
   return (
     <>
-      {!open && (
+      {!open && !hideButton && (
         <button
           onClick={() => setOpen(true)}
           aria-label={t("nav.assistant")}
           title={t("nav.assistant")}
-          className="assistant-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-xl ring-4 ring-emerald-500/20 transition-transform hover:scale-105 active:scale-95 sm:bottom-6 sm:right-6"
+          className="assistant-fab fixed bottom-[4.25rem] right-3 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-xl ring-4 ring-emerald-500/20 transition-transform hover:scale-105 active:scale-95 sm:bottom-6 sm:right-6 sm:h-14 sm:w-14"
         >
-          <WordBadge size={34} />
+          <WordBadge size={30} />
           <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 animate-ping rounded-full bg-emerald-400" />
           <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400" />
         </button>
