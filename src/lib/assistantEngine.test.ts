@@ -12,6 +12,23 @@ describe("assistantRespond", () => {
     expect(r.wordIds).toHaveLength(1);
   });
 
+  it("says the AI assistant is off instead of 'word not found' when AI is not configured", () => {
+    const r = assistantRespond("اشرح xyzzyterm", { aiEnabled: false });
+    expect(r.text).toContain("المساعد الذكي مش مفعّل");
+    expect(r.text).not.toContain("لم أجد هذه الكلمة");
+    expect(r.options?.[0]?.value).toBe("settings:open");
+  });
+
+  it("keeps the plain not-found wording when AI is configured", () => {
+    const r = assistantRespond("اشرح xyzzyterm", { aiEnabled: true });
+    expect(r.text).toContain("لم أجد هذه الكلمة");
+  });
+
+  it("uses the AI-off reply for unmatched general questions too", () => {
+    const en = assistantRespond("zzz qqq unrelated", { aiEnabled: false });
+    expect(en.text).toContain("isn't activated");
+  });
+
   it("corrects a sentence with a common mistake", () => {
     const r = assistantRespond("Correct: I have informations");
     expect(r.text).toContain("information");
