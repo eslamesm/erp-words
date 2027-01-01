@@ -21,6 +21,8 @@ export interface AssistantMessageError {
   detail?: string;
   /** النص الأصلي الذي يمكن إعادة إرساله عند الضغط على "أعد المحاولة". */
   retryText?: string;
+  /** ثواني الانتظار المعلنة من المزوّد عند 429 (لو موجودة). */
+  retryAfter?: number;
 }
 
 export interface AssistantMessage {
