@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import Link from "next/link";
 import "./globals.css";
 import "@/erp-ui.css";
 import { Nav } from "@/components/Nav";
+import { SiteFooter } from "@/components/SiteFooter";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { CloudSync } from "@/components/CloudSync";
 import { ScheduleReminder } from "@/components/ScheduleReminder";
@@ -58,13 +58,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ScheduleReminder />
         <Nav />
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">{children}</main>
-        <footer className="border-t border-slate-200 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          <span>ERP Words — تعلم المفردات الإنجليزية لأنظمة Enterprise Resource Planning</span>
-          <span className="mx-2">·</span>
-          <Link href="/about" className="font-semibold text-emerald-600 hover:underline dark:text-emerald-400">
-            عن التطبيق
-          </Link>
-        </footer>
+        <SiteFooter />
         <ServiceWorkerRegister />
         <WelcomeSplash />
         <AssistantWidget />
