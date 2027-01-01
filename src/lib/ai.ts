@@ -21,7 +21,7 @@ const RETIRED_MODELS: { host: RegExp; retired: Set<string>; fallback: string }[]
   {
     host: /generativelanguage\.googleapis\.com/i,
     retired: new Set(["gemini", "gemini-pro", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]),
-    fallback: "gemini-helium",
+    fallback: "gemini-3.5-flash-lite",
   },
   {
     host: /openrouter\.ai/i,
@@ -97,14 +97,34 @@ export class AiError extends Error {
   code: AiErrorCode;
   status?: number;
   detail?: string;
+  /** ثواني الانتظار المعلنة من المزوّد (Retry-After أو RetryInfo) لما تكون متاحة */
+  retryAfter?: number;
 
-  constructor(code: AiErrorCode, detail?: string, status?: number) {
+  constructor(code: AiErrorCode, detail?: string, status?: number, retryAfter?: number) {
     super(detail || code);
     this.name = "AiError";
     this.code = code;
     this.detail = detail;
     this.status = status;
+    this.retryAfter = retryAfter;
   }
+}
+
+/** مدة الانتظار اللي المزوّد بيعلنها مع 429 (هيدر Retry-After أو retryDelay في الرد). */
+export function retrySecondsFrom(res: Response, detail: string): number | undefined {
+  const header = res.headers.get("retry-after");
+  if (header) {
+    const n = Number(header);
+    if (Number.isFinite(n) && n >= 0) return Math.round(n);
+    const when = Date.parse(header);
+    if (!Number.isNaN(when)) {
+      const diff = Math.round((when - Date.now()) / 1000);
+      if (diff >= 0) return diff;
+    }
+  }
+  const m = detail.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i);
+  if (m) return Math.ceil(Number(m[1]));
+  return undefined;
 }
 
 /** يُصنّف رمز HTTP إلى رمز خطأ مفهوم للمستخدم. */
@@ -383,7 +403,8 @@ export async function aiChat(
     const detail = await readErrorDetail(res);
     cleanup();
     console.error(`[ai] ${res.status} ${url}`, detail || "(no detail)");
-    throw new AiError(classifyStatus(res.status), detail || undefined, res.status);
+    const retryAfter = res.status === 429 ? retrySecondsFrom(res, detail || "") : undefined;
+    throw new AiError(classifyStatus(res.status), detail || undefined, res.status, retryAfter);
   }
 
   try {
